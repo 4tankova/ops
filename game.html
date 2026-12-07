@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b1008">
+<title>РІНО: Операція — Небо</title>
+<link rel="icon" href="rino.png">
+<style>
+@font-face{font-family:"Mont";src:url(fonts/montserrat.woff) format("woff");font-weight:100 900;font-display:swap}
+:root{--bg:#0b1008;--olive:#3d4a2b;--khaki:#c9b27c;--sand:#ece2c4;--accent:#ffc83d;--ink:#f2f4ea;--muted:#a3ad92;--red:#ff4b3a;--good:#86e05a;
+  --osd:ui-monospace,"Cascadia Mono","Consolas","Roboto Mono",monospace}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:Mont,system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+[hidden]{display:none!important}
+canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block}
+button{font:inherit;cursor:pointer;border:0;color:inherit}
+.btn{font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:13px 20px;border-radius:12px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);color:var(--ink);transition:transform .12s,filter .12s}
+.btn:active{transform:scale(.97)}
+@media (hover:hover){.btn:hover{filter:brightness(1.15)}}
+.btn.primary{background:linear-gradient(180deg,#ffd970,#f5a623);color:#2a1a00;border-color:#ffd970;box-shadow:0 6px 24px rgba(255,190,60,.35)}
+.btn.small{padding:8px 12px;font-size:.8rem;border-radius:10px}
+.screen{position:fixed;inset:0;overflow:auto;z-index:10}
+
+/* ---------- меню ---------- */
+#menu{background:linear-gradient(180deg,rgba(8,12,6,.55),rgba(8,12,6,.92) 70%),url(img/pz-0.webp) center/cover no-repeat;display:flex;flex-direction:column}
+.bar{display:flex;align-items:center;gap:8px;padding:max(12px,env(safe-area-inset-top)) 16px 8px;max-width:1100px;width:100%;margin:0 auto}
+.chip{display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.15);border-radius:999px;padding:7px 12px 7px 8px;font-weight:700;font-size:.85rem;backdrop-filter:blur(6px)}
+.chip .dot{width:9px;height:9px;border-radius:50%;background:var(--good);box-shadow:0 0 8px var(--good)}
+.grow{flex:1}
+.ic{width:42px;height:42px;border-radius:50%;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.15);font-size:1.1rem;display:grid;place-items:center}
+.hero{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:10px 16px 24px;gap:6px}
+.logo{font-weight:900;font-size:clamp(56px,14vw,120px);line-height:.85;letter-spacing:.02em;background:linear-gradient(180deg,#fff,var(--sand) 50%,var(--khaki));-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 6px 20px rgba(0,0,0,.6))}
+.logo-sub{font-weight:800;letter-spacing:.45em;color:var(--accent);font-size:clamp(14px,3.6vw,22px);margin-right:-.45em}
+.tag{color:var(--muted);font-size:.9rem;margin-top:2px}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:14px;width:min(720px,100%);margin-top:22px}
+.mode{position:relative;text-align:left;border-radius:20px;padding:18px;min-height:150px;overflow:hidden;background:linear-gradient(160deg,rgba(61,74,43,.9),rgba(15,22,11,.95));border:1px solid rgba(201,178,124,.35);display:flex;flex-direction:column;gap:6px;box-shadow:0 14px 40px rgba(0,0,0,.45)}
+.mode b{font-size:1.5rem;font-weight:900;letter-spacing:.06em}
+.mode small{color:var(--muted);font-weight:600;font-size:.82rem}
+.mode .stars{margin-top:auto;color:var(--accent);font-weight:800}
+.mode img{position:absolute;right:-12px;bottom:-10px;width:110px;opacity:.95;filter:drop-shadow(0 6px 12px rgba(0,0,0,.6))}
+.mode.locked{filter:grayscale(.85);opacity:.75}
+.mode .soon{z-index:2;position:absolute;top:12px;right:12px;background:var(--accent);color:#2a1a00;font-weight:900;font-size:.7rem;padding:4px 8px;border-radius:6px;letter-spacing:.08em}
+.foot{text-align:center;color:var(--muted);font-size:.75rem;padding:0 16px max(14px,env(safe-area-inset-bottom))}
+
+/* ---------- місії ---------- */
+#missions{background:radial-gradient(ellipse at top,#1d2715,#0b1008 70%)}
+.wrap{max-width:1000px;margin:0 auto;padding:0 16px 30px}
+h2.title{font-weight:900;letter-spacing:.08em;text-transform:uppercase;margin:6px 0 14px;font-size:1.4rem}
+.mlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.mcard{position:relative;text-align:left;border-radius:18px;padding:16px;background:linear-gradient(160deg,rgba(255,255,255,.08),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.12);display:flex;flex-direction:column;gap:4px;min-height:140px}
+.mcard .num{font-weight:900;font-size:2.6rem;line-height:1;color:rgba(201,178,124,.25);position:absolute;right:14px;top:10px}
+.mcard b{font-size:1.15rem;font-weight:900}
+.mcard .pl{color:var(--muted);font-size:.8rem;font-weight:600}
+.mcard .goal{font-size:.82rem;margin-top:4px}
+.mcard .st{margin-top:auto;display:flex;justify-content:space-between;align-items:center;color:var(--accent);font-weight:800;letter-spacing:.1em}
+.mcard .st span{color:var(--muted);letter-spacing:0;font-size:.8rem}
+.mcard.locked{opacity:.45}
+.mcard .env{display:inline-block;font-size:.7rem;font-weight:800;letter-spacing:.08em;padding:3px 7px;border-radius:6px;background:rgba(255,255,255,.1);margin-right:6px}
+
+/* ---------- брифінг ---------- */
+#brief{background:radial-gradient(ellipse at 30% 40%,#26321b,#0b1008 70%);display:flex;align-items:center;justify-content:center;padding:16px}
+.bwrap{display:flex;gap:18px;align-items:center;max-width:900px;width:100%}
+.bwrap img{width:min(36vw,300px);flex:none;filter:drop-shadow(0 10px 30px rgba(0,0,0,.6))}
+.bcard{flex:1;display:flex;flex-direction:column;gap:10px}
+.bcard .k{color:var(--accent);font-weight:800;letter-spacing:.2em;font-size:.8rem}
+.bcard h1{margin:0;font-size:clamp(28px,5vw,44px);font-weight:900;line-height:1}
+.bubble{position:relative;background:var(--sand);color:#1d1a10;border-radius:16px;padding:14px 16px;font-weight:600;line-height:1.45;font-size:.95rem}
+.bubble::before{content:"";position:absolute;left:-10px;top:24px;border:10px solid transparent;border-right-color:var(--sand);border-left:0}
+.goals{display:flex;flex-direction:column;gap:4px;font-size:.88rem}
+.goals div::before{content:"▸ ";color:var(--accent)}
+.ctrl{font-size:.78rem;color:var(--muted);line-height:1.5;background:rgba(0,0,0,.3);border-radius:12px;padding:10px 12px}
+.ctrl b{color:var(--ink)}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+
+/* ---------- OSD ---------- */
+#hud{position:fixed;inset:0;z-index:5;pointer-events:none;font-family:var(--osd);color:#fff;text-shadow:0 0 2px #000,0 0 3px #000,1px 1px 0 #000;font-weight:700}
+#hud .fx{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.08) 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55) 100%)}
+#noise{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;opacity:0;mix-blend-mode:screen}
+.osd{position:absolute;font-size:clamp(12px,1.8vw,16px);line-height:1.35;white-space:nowrap}
+.tl{top:max(10px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left))}
+.tr{top:max(10px,env(safe-area-inset-top));right:max(64px,calc(env(safe-area-inset-right) + 64px));text-align:right}
+.tc{top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);text-align:center;font-size:clamp(13px,2vw,18px)}
+.bl{bottom:max(150px,calc(env(safe-area-inset-bottom) + 150px));left:max(12px,env(safe-area-inset-left))}
+.bat{display:inline-block;width:46px;height:12px;border:2px solid #fff;border-radius:2px;vertical-align:-1px;position:relative;box-shadow:0 0 2px #000}
+.bat i{position:absolute;left:1px;top:1px;bottom:1px;background:#7fe05a}
+.bat.low i{background:var(--red)}
+.warn{color:#ffcf4a}.bad{color:#ff6b5b}.good{color:#9df07a}
+#cross{position:absolute;left:50%;top:50%;width:0;height:0}
+#cross::before,#cross::after{content:"";position:absolute;background:#fff;box-shadow:0 0 2px #000}
+#cross::before{width:22px;height:2px;left:-11px;top:-1px}
+#cross::after{width:2px;height:22px;left:-1px;top:-11px}
+#horizon{position:absolute;left:50%;top:50%;width:200px;height:0;margin-left:-100px;border-top:2px dashed rgba(255,255,255,.55)}
+#msg{position:absolute;left:50%;top:30%;transform:translate(-50%,-50%);font-size:clamp(20px,4vw,34px);text-align:center;letter-spacing:.06em;transition:opacity .25s;white-space:nowrap}
+#danger{position:absolute;inset:0;box-shadow:inset 0 0 0 0 rgba(255,40,30,0);transition:box-shadow .2s}
+#dangerTxt{position:absolute;left:50%;top:42%;transform:translateX(-50%);color:#ff6b5b;font-size:clamp(14px,2.6vw,22px)}
+#markers{position:absolute;inset:0}
+.mk{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;font-size:12px;gap:2px}
+.mk i{width:14px;height:14px;border:2px solid var(--red);transform:rotate(45deg);box-shadow:0 0 4px #000}
+.mk.main i{width:18px;height:18px;border-color:#ff2d55;background:rgba(255,45,85,.25)}
+.mk.ring i{border-color:var(--accent);border-radius:50%;transform:none}
+.mk.edge i{background:var(--red)}
+.mk.ring.edge i{background:var(--accent)}
+#wind{position:absolute;right:max(14px,env(safe-area-inset-right));top:48%;text-align:center;font-size:12px}
+#wind b{display:block;font-size:22px;transition:transform .2s}
+#thermal{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);font-size:13px;letter-spacing:.2em}
+
+/* керування */
+#ctl{position:fixed;inset:0;z-index:6;pointer-events:none}
+#stickZone{position:absolute;left:0;top:0;bottom:0;width:48%;pointer-events:auto}
+#stick{position:absolute;width:130px;height:130px;margin:-65px 0 0 -65px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(0,0,0,.18);display:none}
+#knob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:rgba(255,255,255,.55);box-shadow:0 0 10px rgba(0,0,0,.5)}
+#stickHint{position:absolute;left:max(24px,env(safe-area-inset-left));bottom:max(30px,env(safe-area-inset-bottom));font-family:var(--osd);font-size:12px;color:rgba(255,255,255,.75);text-shadow:0 0 3px #000;pointer-events:none}
+.cbtns{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));display:grid;grid-template-columns:auto auto;gap:12px;align-items:end;pointer-events:auto}
+.cb{width:64px;height:64px;border-radius:50%;background:rgba(0,0,0,.35);border:2px solid rgba(255,255,255,.45);color:#fff;font-family:var(--osd);font-weight:800;font-size:12px;display:grid;place-items:center;text-shadow:0 0 3px #000;touch-action:none}
+.cb.big{width:96px;height:96px;font-size:15px;border-color:var(--accent);background:rgba(255,200,61,.22)}
+.cb.on{background:rgba(255,200,61,.5)}
+.cb:active,.cb.press{background:rgba(255,255,255,.35)}
+#pauseBtn{position:fixed;z-index:7;top:max(8px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.4);border:2px solid rgba(255,255,255,.45);color:#fff;font-size:16px}
+body.kbd #stickZone,body.kbd .cbtns,body.kbd #stickHint{display:none}
+#kbdHint{position:fixed;z-index:6;left:50%;bottom:12px;transform:translateX(-50%);font-family:var(--osd);font-size:12px;color:rgba(255,255,255,.7);text-shadow:0 0 3px #000;pointer-events:none;white-space:nowrap}
+
+/* втрата сигналу */
+#lost{position:fixed;inset:0;z-index:8;display:grid;place-items:center;background:#000}
+#lost canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;opacity:.85}
+#lost div{position:relative;text-align:center;font-family:var(--osd);font-weight:800;text-shadow:0 0 6px #000}
+#lost b{display:block;font-size:clamp(26px,6vw,52px);letter-spacing:.08em;animation:blink .6s steps(2) infinite}
+@keyframes blink{50%{opacity:.35}}
+
+/* модальні вікна */
+.modal{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.72);backdrop-filter:blur(6px);display:grid;place-items:center;padding:16px;overflow:auto}
+.sheet{width:min(520px,100%);max-height:calc(100vh - 32px);overflow:auto;background:linear-gradient(170deg,#243019,#111809);border:1px solid rgba(201,178,124,.35);border-radius:22px;padding:20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.sheet h2{margin:0;font-weight:900;letter-spacing:.06em;text-transform:uppercase}
+.res-t{font-size:clamp(24px,5vw,34px);font-weight:900;text-align:center;letter-spacing:.04em}
+.res-t.ok{color:var(--good)}.res-t.no{color:var(--red)}
+.big-stars{text-align:center;font-size:46px;letter-spacing:6px;color:#3b4130}
+.big-stars span{display:inline-block;transform:scale(0);transition:transform .35s cubic-bezier(.3,1.8,.5,1)}
+.big-stars span.on{color:var(--accent);text-shadow:0 0 18px rgba(255,200,61,.7)}
+.big-stars span.show{transform:scale(1)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stats div{background:rgba(0,0,0,.3);border-radius:12px;padding:10px 12px;font-size:.8rem;color:var(--muted)}
+.stats b{display:block;color:var(--ink);font-size:1.15rem}
+.list{display:flex;flex-direction:column;gap:6px}
+.li{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.07);font-size:.9rem}
+.li.me{background:rgba(255,200,61,.18);outline:1px solid rgba(255,200,61,.5)}
+.li .r{width:26px;text-align:center;font-weight:900}
+.li .n{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.li .v{font-family:var(--osd);font-weight:700}
+.muted{color:var(--muted);font-size:.85rem;margin:0}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button{flex:1;padding:8px 6px;border-radius:10px;background:rgba(255,255,255,.08);font-weight:800;font-size:.8rem}
+.tabs button.on{background:var(--accent);color:#2a1a00}
+input.in{width:100%;padding:13px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.35);color:var(--ink);font:inherit;font-size:1.05rem;outline:none;user-select:text;-webkit-user-select:text}
+input.in:focus{border-color:var(--accent)}
+.err{color:#ff8d80;font-size:.85rem;min-height:1em;margin:0}
+.set{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:700;font-size:.92rem}
+.set input[type=range]{width:50%}
+.tog{width:52px;height:30px;border-radius:999px;background:rgba(255,255,255,.18);position:relative;flex:none}
+.tog::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:.2s}
+.tog.on{background:var(--good)}.tog.on::after{left:25px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:30;background:#1b2412;border:1px solid var(--accent);padding:10px 18px;border-radius:999px;font-weight:700;opacity:0;transition:.3s;pointer-events:none}
+#toast.on{opacity:1}
+#rotate{position:fixed;z-index:9;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,.7);padding:14px 18px;border-radius:14px;text-align:center;font-weight:700;font-size:.9rem;pointer-events:none}
+/* блокування */
+#rnBlock{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at center,rgba(60,8,8,.97),rgba(5,8,10,.99));text-align:center}
+.rnBlockBox{max-width:420px;display:flex;flex-direction:column;gap:10px;align-items:center;padding:26px 22px;border-radius:24px;background:rgba(255,255,255,.06);border:1px solid rgba(255,90,70,.45)}
+.rnBlockIc{font-size:60px}.rnBlockBox h2{margin:0}.rnBlockBox p{margin:0;color:#e9d6d3}
+.rnBlockLeft{font-family:var(--osd);font-size:2rem;color:var(--accent)}
+.rnBlockCode{font-size:.8rem!important;color:#b9a9a6!important}
+
+@media (max-width:640px){
+  .modes{grid-template-columns:1fr}
+  .bwrap{flex-direction:column;text-align:left}
+  .bwrap img{width:140px}
+  .bubble::before{display:none}
+}
+@media (max-height:500px){
+  .hero{padding-top:0}.logo{font-size:64px}.modes{margin-top:10px}.mode{min-height:110px}
+  .bwrap img{width:180px}
+  .cb{width:54px;height:54px}.cb.big{width:80px;height:80px}
+  .bl{bottom:12px;left:auto;right:240px}
+}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<!-- OSD -->
+<div id="hud" hidden>
+  <div class="fx"></div>
+  <canvas id="noise" width="160" height="90"></canvas>
+  <div id="danger"></div>
+  <div id="markers"></div>
+  <div id="horizon"></div><div id="cross"></div>
+  <div class="osd tl"><div><span class="bat" id="bat"><i></i></span> <span id="batTxt">100%</span></div><div id="timeTxt">00:00</div></div>
+  <div class="osd tc" id="goalTxt"></div>
+  <div class="osd tr"><div id="sigTxt">RSSI 99</div><div id="modeTxt"></div></div>
+  <div class="osd bl"><div id="altTxt">ВИС 0м</div><div id="spdTxt">ШВ 0</div><div id="ammoTxt"></div></div>
+  <div id="wind" class="osd" hidden><b>↑</b><span id="windTxt"></span></div>
+  <div id="msg" class="osd"></div>
+  <div id="dangerTxt" class="osd" hidden>⚠ ВАС ОБСТРІЛЮЮТЬ — ВИЩЕ!</div>
+  <div id="thermal" class="osd" hidden>▣ ТЕПЛОВІЗОР · WHITE HOT</div>
+</div>
+<div id="ctl" hidden>
+  <div id="stickZone"><div id="stick"><div id="knob"></div></div></div>
+  <div id="stickHint"></div>
+  <div class="cbtns" id="cbtns"></div>
+</div>
+<button id="pauseBtn" hidden aria-label="Пауза">❚❚</button>
+<div id="kbdHint" hidden></div>
+<div id="rotate" hidden>📱↻ Поверніть телефон горизонтально — так краще видно</div>
+<div id="lost" hidden><canvas width="160" height="90"></canvas><div><b id="lostT">ВТРАТА СИГНАЛУ</b><span id="lostS"></span></div></div>
+
+<!-- Меню -->
+<section id="menu" class="screen">
+  <div class="bar">
+    <button class="chip" id="meChip"><span class="dot"></span><span id="meNick">Позивний</span></button>
+    <span class="chip" id="onlineChip" hidden>👥 <span id="onlineN">0</span> у грі</span>
+    <span class="grow"></span>
+    <button class="ic" id="rateBtn" title="Рейтинг">🏆</button>
+    <button class="ic" id="setBtn" title="Налаштування">⚙️</button>
+  </div>
+  <div class="hero">
+    <div class="logo-sub">4 ОВМБр ПРЕДСТАВЛЯЄ</div>
+    <div class="logo">РІНО</div>
+    <div class="logo-sub">ОПЕРАЦІЯ</div>
+    <div class="tag">Продовження «Пригод носоріжок» · до виходу другої частини</div>
+    <div class="modes">
+      <button class="mode" id="modeSky"><b>НЕБО</b><small>FPV і дрони-скидачі · 5 місій</small><span class="stars" id="skyStars">★ 0 / 15</span><img src="img/drone.webp" alt=""></button>
+      <div class="mode locked"><span class="soon">НЕЗАБАРОМ</span><b>РУБІЖ</b><small>Оборона позицій · дрони, танки, РЕБ</small><span class="stars">🔒</span><img src="img/boss-0.webp" alt=""></div>
+    </div>
+  </div>
+  <div class="foot">4 ОВМБр за підтримки відділу ППП та ЦВС · Слава Україні!</div>
+</section>
+
+<section id="missions" class="screen" hidden>
+  <div class="bar"><button class="ic" id="mBack">←</button><span class="grow"></span><span class="chip">★ <span id="mStars">0</span> / 15</span></div>
+  <div class="wrap"><h2 class="title">Небо · місії</h2><div class="mlist" id="mlist"></div></div>
+</section>
+
+<section id="brief" class="screen" hidden>
+  <div class="bwrap">
+    <img id="bImg" src="img/rino-salute.webp" alt="Ріно">
+    <div class="bcard">
+      <div class="k" id="bK">МІСІЯ 1 · ПОЛІГОН</div>
+      <h1 id="bT">Учебка</h1>
+      <div class="bubble" id="bText"></div>
+      <div class="goals" id="bGoals"></div>
+      <div class="ctrl" id="bCtrl"></div>
+      <div class="row"><button class="btn primary" id="bGo">▶ Зліт</button><button class="btn" id="bBack">Назад</button><button class="btn" id="bTop">🏆 Рекорди</button></div>
+    </div>
+  </div>
+</section>
+
+<div class="modal" id="pauseM" hidden><div class="sheet"><h2>Пауза</h2>
+  <button class="btn primary" id="pResume">Продовжити</button>
+  <button class="btn" id="pRetry">Почати заново</button>
+  <button class="btn" id="pSound">🔊 Звук</button>
+  <button class="btn" id="pExit">Вийти до місій</button></div></div>
+
+<div class="modal" id="endM" hidden><div class="sheet">
+  <div class="res-t" id="eT"></div>
+  <p class="muted" id="eR" style="text-align:center"></p>
+  <div class="big-stars" id="eS"><span>★</span><span>★</span><span>★</span></div>
+  <div class="stats" id="eStats"></div>
+  <div id="eRank"></div>
+  <div class="row"><button class="btn primary" id="eNext">Далі ▶</button><button class="btn" id="eRetry">Ще раз</button><button class="btn" id="eMenu">Місії</button></div>
+</div></div>
+
+<div class="modal" id="nickM" hidden><div class="sheet">
+  <h2>🪖 Ваш позивний</h2>
+  <p class="muted">Він спільний для всіх ігор Ріно. Під ним вас бачитимуть у рейтингах. 2–16 символів.</p>
+  <input class="in" id="nickIn" maxlength="16" autocomplete="nickname">
+  <p class="err" id="nickErr"></p>
+  <div class="row"><button class="btn primary" id="nickOk">Зберегти</button><button class="btn" id="nickLater">Пізніше</button></div>
+  <p class="muted" id="nickCode"></p>
+</div></div>
+
+<div class="modal" id="setM" hidden><div class="sheet">
+  <h2>Налаштування</h2>
+  <div class="set">Чутливість керування <input type="range" id="sSens" min="0.5" max="1.8" step="0.1"></div>
+  <div class="set">Інверсія «вгору/вниз» (FPV) <button class="tog" id="sInv"></button></div>
+  <div class="set">Висока якість графіки <button class="tog" id="sQ"></button></div>
+  <div class="set">Звук <button class="tog" id="sSnd"></button></div>
+  <div class="set">Музика в меню <button class="tog" id="sMus"></button></div>
+  <p class="muted" id="sCode"></p>
+  <button class="btn primary" id="sClose">Готово</button>
+</div></div>
+
+<div class="modal" id="rateM" hidden><div class="sheet">
+  <h2>🏆 Рекорди</h2>
+  <div class="tabs" id="rTabs"></div>
+  <div id="rBody" class="list"></div>
+  <button class="btn" id="rClose">Закрити</button>
+</div></div>
+
+<div id="toast"></div>
+<audio id="music" src="audio/main.mp3" loop preload="none"></audio>
+
+<script>window.RINO_STATS_URL='https://script.google.com/macros/s/AKfycbxuOkfmCBve1cl-zA7tV3P80BrC0EjW9FcQ9rPLqGbbjMZypsAQIVOD9YmncJaGm8Dg/exec';</script>
+<script src="js/three.min.js"></script>
+<script src="js/sprites.js"></script>
+<script src="js/account.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/missions.js"></script>
+<script src="js/fpv.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
