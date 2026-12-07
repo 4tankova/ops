@@ -75,7 +75,7 @@ class World {
     this.craters = [];
     for (let i = 0; i < 70; i++) this.craters.push({ x: (r() - 0.5) * 1000, z: (r() - 0.5) * 1000, rad: 2.5 + r() * 4.5 });
     this.fields = [];
-    for (let i = 0; i < 16; i++) this.fields.push({ x: (r() - 0.5) * 900, z: (r() - 0.5) * 900, w: 60 + r() * 120, h: 50 + r() * 110, a: r() * Math.PI, c: r() < 0.5 });
+    for (let i = 0; i < (m.noFields ? 0 : 16); i++) this.fields.push({ x: (r() - 0.5) * 900, z: (r() - 0.5) * 900, w: 60 + r() * 120, h: 50 + r() * 110, a: r() * Math.PI, c: r() < 0.5 });
     this.trees = []; this.grid = new Map(); this.boxes = []; this.wires = [];
     this.build();
   }
@@ -113,7 +113,7 @@ class World {
       const fi = this.inField(x, z);
       if (fi) { tmp.copy(fi.f.c ? cF1 : cF2); tmp.offsetHSL(0, 0, Math.sin(fi.lz * 0.9) * 0.025); }
       const rd = this.roadDist(x, z);
-      if (rd < 5.5) tmp.lerp(cD, smooth(5.5, 2.5, rd));
+      const RW = this.m.roadW || 5.5; if (rd < RW) tmp.lerp(cD, smooth(RW, RW * 0.45, rd));
       for (const c of this.craters) { const d = Math.hypot(x - c.x, z - c.z); if (d < c.rad * 1.3) tmp.lerp(cC, smooth(c.rad * 1.3, c.rad * 0.4, d) * 0.85); }
       tmp.offsetHSL(0, 0, (hash2(i, 7, seed) - 0.5) * 0.04);
       colors[i * 3] = tmp.r; colors[i * 3 + 1] = tmp.g; colors[i * 3 + 2] = tmp.b;
@@ -254,6 +254,17 @@ function makeVehicle(type){
       for (let i = 0; i < 4; i++) for (let j = 0; j < 5; j++) { const t = cyl(0.12, 0.12, 0.05, 0x111111, 6); t.rotation.z = Math.PI / 2; t.position.set(2.12, 0.2 + i * 0.3, -0.9 + j * 0.45); rack.add(t); }
       g.add(rack);
     }
+  } else if (type === 'shahed') {
+    const body = cyl(0.32, 0.26, 3.4, 0x7a7f84, 8); body.rotation.z = Math.PI / 2; g.add(body);
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.7, 8), new THREE.MeshLambertMaterial({ color: 0x8a8f94 })); nose.rotation.z = -Math.PI / 2; nose.position.x = 2; g.add(nose);
+    const sh = new THREE.Shape(); sh.moveTo(1.2, 0); sh.lineTo(-1.6, 1.9); sh.lineTo(-1.6, -1.9); sh.lineTo(1.2, 0);
+    const wing = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshLambertMaterial({ color: 0x6f7378, side: THREE.DoubleSide })); wing.rotation.x = -Math.PI / 2; wing.position.y = 0.05; g.add(wing);
+    for (const z of [-1.8, 1.8]) { const f = box(0.6, 0.7, 0.06, 0x5f6368, -1.4, 0.3, z); g.add(f); }
+    const eng = cyl(0.22, 0.22, 0.5, 0x333333, 8); eng.rotation.z = Math.PI / 2; eng.position.x = -1.85; g.add(eng); hot.push(eng);
+  } else if (type === 'hq') {
+    g.add(box(9, 1.6, 7, 0x6f6548, 0, 0.8, 0)); const roof = box(9.4, 0.4, 7.4, 0x4c5a38, 0, 1.8, 0); g.add(roof); hot.push(roof);
+    const ant = cyl(0.08, 0.1, 7, 0x777777, 5); ant.position.set(3.5, 5, 2.5); g.add(ant);
+    for (let i = 0; i < 4; i++) g.add(box(1.2, 0.8, 0.9, 0x6b5a32, -5.5, 0.4, -2.5 + i * 1.5));
   } else if (type === 'dugout' || type === 'mortar' || type === 'crates') {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.7, 5, 12), new THREE.MeshLambertMaterial({ color: 0x8a7a55 })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.4; g.add(ring);
     if (type === 'dugout') { const tent = new THREE.Mesh(new THREE.ConeGeometry(2.4, 2.2, 4), new THREE.MeshLambertMaterial({ color: ENEMY })); tent.position.y = 1.1; tent.rotation.y = Math.PI / 4; g.add(tent); hot.push(tent); }
@@ -297,7 +308,14 @@ class Fx {
     }
     this.light.position.copy(pos).add(new V3(0, 4, 0)); this.light.intensity = big ? 900 : 500; this.flashT = 0.6;
   }
-  burn(pos){ this.emit.push({ pos: pos.clone(), t: 0, life: 40 }); }
+  burn(pos, life){ this.emit.push({ pos: pos.clone(), t: 0, life: life || 40 }); }
+  small(pos, k){
+    k = k || 1;
+    for (let i = 0; i < 6 * k; i++) this.sprite(TEX.fire, pos.clone().add(new V3(0, 0.8, 0)), { size: 2 + Math.random() * 2 * k, v: new V3(Math.random() - 0.5, Math.random() * 0.8 + 0.2, Math.random() - 0.5).multiplyScalar(5 * k), life: 0.35 + Math.random() * 0.3, grow: 4 * k, add: true, drag: 3 });
+    for (let i = 0; i < 5 * k; i++) this.sprite(TEX.smoke, pos.clone().add(new V3(0, 1, 0)), { size: 2.5 * k, v: new V3(Math.random() - 0.5, Math.random() * 0.6 + 0.4, Math.random() - 0.5).multiplyScalar(3 * k), life: 1.4, grow: 3 * k, op: 0.7, drag: 1, color: 0x666666 });
+    for (let i = 0; i < 4 * k; i++) this.sprite(TEX.dust, pos.clone(), { size: 3 * k, v: new V3(Math.random() - 0.5, 0.1, Math.random() - 0.5).multiplyScalar(8 * k), life: 1, grow: 4, op: 0.6, drag: 2 });
+  }
+  spark(pos){ this.sprite(TEX.spark, pos, { size: 1.2, v: new V3(0, 1.5, 0), life: 0.15, add: true }); }
   update(dt, world){
     if (this.flashT > 0) { this.flashT -= dt; this.light.intensity *= Math.pow(0.02, dt); if (this.flashT <= 0) this.light.intensity = 0; }
     for (const e of this.emit) {
@@ -372,6 +390,12 @@ class Game {
     this.stop(true);
     Object.assign(this.settings, settings || {});
     this.m = m; const E = this.env = ENVS[m.env];
+    const DIFF = [
+      { bat: 0.7, expo: 0.5, reb: 0.7, wind: 0.5, time: 1.4, ammo: 2, speed: 0.8, blast: 1.2, drones: 1 },
+      { bat: 1, expo: 1, reb: 1, wind: 1, time: 1, ammo: 0, speed: 1, blast: 0, drones: 0 },
+      { bat: 1.25, expo: 1.6, reb: 1.2, wind: 1.45, time: 0.85, ammo: -1, speed: 1.2, blast: -0.6, drones: 0 }];
+    const k = this.k = DIFF[(settings && settings.diff != null) ? settings.diff : 1];
+    this.timeLimit = Math.round(m.time * k.time);
     const sc = this.scene;
     sc.fog = new THREE.FogExp2(E.fog, E.fogD);
     this.hemi = new THREE.HemisphereLight(E.hemi[0], E.hemi[1], E.hemi[2]); sc.add(this.hemi);
@@ -397,7 +421,7 @@ class Game {
     const addT = (d, convoy) => {
       const v = makeVehicle(d.t); const y = this.world.height(d.x, d.z);
       v.g.position.set(d.x, y, d.z); v.g.rotation.y = d.rot != null ? d.rot : hash2(d.x | 0, d.z | 0, 3) * 6.28; sc.add(v.g);
-      const t = { d, type: d.t, g: v.g, hot: v.hot, alive: true, main: !!d.main, shoots: !!d.sh, rad: ['tank', 'bmp', 'truck', 'mlrs'].includes(d.t) ? 4.2 : 3.6, pos: v.g.position, convoy };
+      const t = { d, type: d.t, g: v.g, hot: v.hot, alive: true, main: !!d.main, shoots: !!d.sh, rad: d.t === 'shahed' ? 4.6 : d.t === 'hq' ? 6 : ['tank', 'bmp', 'truck', 'mlrs'].includes(d.t) ? 4.2 : 3.6, pos: v.g.position, convoy };
       // ворог-свин поруч (мультяшний маркер)
       if (!convoy) {
         const pigs = ['img/orc1.webp', 'img/orc2.webp', 'img/pig-smug.webp', 'img/pig-mad.webp'];
@@ -412,7 +436,18 @@ class Game {
       const P = m.convoy.path, segs = []; let total = 0;
       for (let i = 0; i < P.length - 1; i++) { const l = Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); segs.push({ a: P[i], b: P[i + 1], l, s: total }); total += l; }
       this.convoy = { segs, total, escaped: 0 };
-      m.convoy.types.forEach((ty, i) => { const t = addT({ t: ty, x: P[0][0], z: P[0][1] }, true); t.dist = -i * m.convoy.gap - m.convoy.delay * m.convoy.speed; t.speed = m.convoy.speed; t.shoots = ty !== 'truck'; });
+      const sp = m.convoy.speed * k.speed;
+      m.convoy.types.forEach((ty, i) => { const t = addT({ t: ty, x: P[0][0], z: P[0][1] }, true); t.route = this.convoy; t.dist = -i * m.convoy.gap - m.convoy.delay * sp; t.speed = sp; t.shoots = ty !== 'truck'; });
+    }
+    /* Шахеди: летять своїми маршрутами */
+    if (m.flyers) {
+      if (!this.convoy) this.convoy = { escaped: 0 };
+      m.flyers.list.forEach(f => {
+        const P = f.path, segs = []; let total = 0;
+        for (let i = 0; i < P.length - 1; i++) { const l = Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); segs.push({ a: P[i], b: P[i + 1], l, s: total }); total += l; }
+        const t = addT({ t: 'shahed', x: P[0][0], z: P[0][1] }, true);
+        t.route = { segs, total }; t.fly = true; t.speed = m.flyers.speed * k.speed; t.dist = -(f.delay || 0) * t.speed;
+      });
     }
     /* кільця */
     this.rings = (m.rings || []).map((r, i, arr) => {
@@ -443,15 +478,17 @@ class Game {
     let aimX, aimZ;
     if (m.rings) [aimX, aimZ] = m.rings[0];
     else if (m.convoy) [aimX, aimZ] = m.convoy.path[Math.floor(m.convoy.path.length / 2)];
+    else if (m.flyers) [aimX, aimZ] = m.flyers.list[0].path[m.flyers.list[0].path.length - 2];
     else { const ts = (m.targets || []).filter(t => t.main); const L = ts.length ? ts : m.targets; aimX = L.reduce((a, t) => a + t.x, 0) / L.length; aimZ = L.reduce((a, t) => a + t.z, 0) / L.length; }
     m.start.yaw = Math.atan2(-(aimZ - m.start.z), aimX - m.start.x);
     this.drone = {
       kind, pos: new V3(m.start.x, this.world.height(m.start.x, m.start.z) + m.start.alt, m.start.z),
       yaw: m.start.yaw, roll: 0, camPitch: kind === 'bomber' ? -1.0 : -0.06, speed: 0, vel: new V3(), alt0: m.start.alt,
-      battery: m.battery, ammo: m.ammo || 0, used: 0, alive: true, signal: 100, lost: 0, expo: 0, steer: 0, climb: 0
+      battery: m.battery, ammo: m.ammo ? Math.max(1, m.ammo + k.ammo) : 0, used: 0, alive: true, signal: 100, lost: 0, expo: 0, steer: 0, climb: 0
     };
     this.camMode = kind === 'bomber' ? 1 : 0;
-    this.bombs = []; this.wind = new V3(...(m.wind ? [m.wind[0], 0, m.wind[1]] : [0, 0, 0]));
+    this.bombs = []; this.wind = new V3(...(m.wind ? [m.wind[0], 0, m.wind[1]] : [0, 0, 0])).multiplyScalar(k.wind);
+    this.dronesLeft = m.drones ? m.drones - 1 + k.drones : 0; this.dronesUsed = 1;
     this.t = 0; this.destroyed = 0; this.hits = 0; this.over = false; this.shake = 0; this.msgT = 0; this.tracers = [];
     this.thermal = !!m.thermal; this.applyThermal();
     /* приціл скиду */
@@ -526,13 +563,21 @@ class Game {
     for (const t of this.targets) {
       if (!t.alive) continue;
       const d = Math.hypot(t.pos.x - p.x, t.pos.z - p.z);
-      if (d < t.rad + (big ? 5 : 3.2) && Math.abs(p.y - t.pos.y) < 8) { this.kill(t); hit = true; }
+      if (d < t.rad + (big ? 5 : 3.2 + this.k.blast) && Math.abs(p.y - t.pos.y) < 8) { this.kill(t); hit = true; }
     }
     if (hit) this.hits++;
     return hit;
   }
   kill(t){
     t.alive = false; this.destroyed++;
+    if (t.fly) {
+      t.falling = true; t.fv = new V3(Math.cos(-t.g.rotation.y) * t.speed * 0.6, 2, Math.sin(-t.g.rotation.y) * t.speed * 0.6);
+      t.hot.forEach(h => h.material.emissive && h.material.emissive.setHex(0x000000));
+      this.ui.kill(t);
+      const left = this.need() - this.destroyedCount();
+      this.ui.message(left > 0 ? 'ШАХЕД ЗБИТО! Ще: ' + left : 'ШАХЕД ЗБИТО!', 1.4, 'good');
+      return;
+    }
     t.g.traverse(o => { if (o.material && o.material.color) { o.material.color.multiplyScalar(0.25); if (o.material.emissive) o.material.emissive.setHex(this.thermal ? 0x666666 : 0x110500); } });
     t.g.rotation.z = (Math.random() - 0.5) * 0.25; t.g.rotation.x = (Math.random() - 0.5) * 0.2;
     if (t.g.children[3] && t.type === 'tank') { t.g.children[3].position.y += 1.5; t.g.children[3].rotation.z = 0.6; }
@@ -549,17 +594,35 @@ class Game {
   finish(win, reason, delay){
     if (this.over) return; this.over = true;
     const D = this.drone;
-    const res = { win, reason, time: Math.round(this.t * 10) / 10, battery: Math.max(0, Math.round(D.battery)), used: D.used, ammo: this.m.ammo || 0, destroyed: this.destroyed, hits: this.hits, rings: this.rings.filter(r => r.done).length };
+    const res = { win, reason, time: Math.round(this.t * 10) / 10, battery: Math.max(0, Math.round(D.battery)), used: D.used, ammo: this.m.ammo || 0, destroyed: this.destroyed, hits: this.hits, rings: this.rings.filter(r => r.done).length, drones: this.dronesUsed, escaped: this.convoy ? this.convoy.escaped : 0 };
     res.stars = win ? this.m.stars(res) : 0;
-    res.score = Math.round((win ? 1000 : 0) + this.destroyed * 500 + res.rings * 150 + res.battery * 10 + Math.max(0, this.m.time - this.t) * 8);
+    res.score = Math.round((win ? 1000 : 0) + this.destroyed * 500 + res.rings * 150 + res.battery * 10 + Math.max(0, this.timeLimit - this.t) * 8 + (this.dronesLeft || 0) * 300);
     setTimeout(() => { this.running = false; this.sfx.motorStop(); this.sfx.staticStop(); this.ui.end(res); }, (delay || 1.6) * 1000);
   }
   crash(what){
     const D = this.drone; if (!D.alive) return;
     D.alive = false; this.sfx.motorStop();
-    if (this.m.mode === 'kamikaze' && what && what.target) return;
+    if (this.m.mode === 'kamikaze' && this.dronesLeft > 0) {
+      this.ui.lost('ВТРАТА СИГНАЛУ', what === 'РЕБ' ? 'Сигнал заглушено РЕБом' : what === 'батарея' ? 'Сіла батарея' : 'Дрон розбито');
+      return this.afterDroneLost('');
+    }
     this.ui.lost('ВТРАТА СИГНАЛУ', what === 'земля' ? 'Дрон врізався в землю' : what === 'дерево' ? 'Дрон зачепив дерево' : what === 'дроти' ? 'Дрон заплутався в дротах' : what === 'будинок' ? 'Дрон врізався в будинок' : what || '');
     this.finish(false, what === 'РЕБ' ? 'Сигнал заглушено РЕБом' : what === 'збито' ? 'Дрон збито ворогом' : what === 'батарея' ? 'Сіла батарея' : 'Дрон розбито: ' + what, 1.8);
+  }
+
+  afterDroneLost(failReason){
+    if (this.over) return;
+    if (this.destroyedCount() >= this.need()) return this.finish(true, '', 2.2);
+    if (this.dronesLeft > 0) { clearTimeout(this.rsT); this.rsT = setTimeout(() => { if (!this.over && this.running) this.respawn(); }, 1700); return; }
+    this.finish(false, failReason || 'Дрони закінчилися', 2.2);
+  }
+  respawn(){
+    const D = this.drone, m = this.m;
+    this.dronesLeft--; this.dronesUsed++;
+    D.pos.set(m.start.x, this.world.height(m.start.x, m.start.z) + m.start.alt, m.start.z);
+    D.yaw = m.start.yaw; D.speed = 0; D.vel.set(0, 0, 0); D.battery = m.battery; D.alive = true; D.lost = 0; D.signal = 100; D.steer = 0; D.climb = 0; D.roll = 0;
+    this.lowBat = false; this.sfx.motorStart();
+    this.ui.respawn(this.dronesUsed, this.dronesLeft);
   }
 
   /* ---------- головний цикл ---------- */
@@ -599,7 +662,7 @@ class Game {
       if (d < z.R) reb = Math.max(reb, (1 - d / z.R) * 1.15 * clamp((agl - 6) / 26, 0.12, 1));
       z.wire.rotation.y += dt * 0.15;
     }
-    reb = clamp(reb, 0, 1);
+    reb = clamp(reb * this.k.reb, 0, 1);
     D.signal = lerp(D.signal, 100 * (1 - reb), dt * 4);
     if (D.alive && !this.over) {
       if (D.signal < 8) { D.lost += dt; if (D.lost > 2.2) { this.crash('РЕБ'); } } else D.lost = Math.max(0, D.lost - dt);
@@ -618,7 +681,7 @@ class Game {
         const pitch = D.climb * 0.55;
         D.vel.set(Math.cos(D.yaw) * Math.cos(pitch), Math.sin(pitch), -Math.sin(D.yaw) * Math.cos(pitch)).multiplyScalar(D.speed);
         D.roll = lerp(D.roll, D.steer * 0.55, dt * 6);
-        D.battery -= dt * (0.62 + (inp.boost ? 0.75 : 0));
+        D.battery -= dt * (0.62 + (inp.boost ? 0.75 : 0)) * this.k.bat;
         D.camPitchT = (this.camMode ? -0.6 : -0.05) + pitch * 0.85;
       } else {
         D.steer = lerp(D.steer, inp.x, dt * 6);
@@ -629,7 +692,7 @@ class Game {
         D.vel.x = lerp(D.vel.x, tv.x, dt * 1.8); D.vel.z = lerp(D.vel.z, tv.z, dt * 1.8);
         D.vel.y = lerp(D.vel.y, inp.up * 7, dt * 3);
         D.roll = lerp(D.roll, D.steer * 0.18, dt * 5);
-        D.battery -= dt * (0.33 + (inp.boost ? 0.25 : 0));
+        D.battery -= dt * (0.33 + (inp.boost ? 0.25 : 0)) * this.k.bat;
         D.camPitchT = this.camMode ? -(Math.PI / 2 - this.baseFov * Math.PI / 180 * 0.32) : -0.12;
         if (D.pos.y + D.vel.y * dt > W.height(D.pos.x, D.pos.z) + 160) D.vel.y = Math.min(0, D.vel.y);
       }
@@ -650,15 +713,12 @@ class Game {
         for (const t of this.targets) {
           if (!t.alive) continue;
           const d = Math.hypot(D.pos.x - t.pos.x, D.pos.z - t.pos.z), dy = D.pos.y - t.pos.y;
-          if (d < t.rad && dy < 4.5 && dy > -1) {
+          if (t.fly ? (t.g.visible && D.pos.distanceTo(t.pos) < t.rad) : (d < t.rad && dy < 4.5 && dy > -1)) {
             if (m.mode === 'kamikaze') {
               D.alive = false; this.sfx.motorStop();
-              this.explodeAt(t.pos.clone().setY(t.pos.y + 1), true);
-              if (!t.alive || this.destroyedCount() >= this.need()) {
-                this.ui.lost('ЦІЛЬ УРАЖЕНО', 'Сигнал зник у момент удару');
-                const ok = this.destroyedCount() >= this.need();
-                this.finish(ok, ok ? '' : 'Уражено не ту ціль — «Град» цілий', 2.2);
-              }
+              this.explodeAt(t.fly ? t.pos.clone() : t.pos.clone().setY(t.pos.y + 1), true);
+              this.ui.lost('ЦІЛЬ УРАЖЕНО', this.dronesLeft > 0 && this.destroyedCount() < this.need() ? 'Готуємо наступний дрон…' : 'Сигнал зник у момент удару');
+              this.afterDroneLost(m.mainOnly ? 'Уражено не ту ціль — «Град» цілий' : 'Дрони закінчилися — не всі цілі знищено');
               return;
             } else { this.crash('ворожа техніка'); break; }
           }
@@ -666,7 +726,7 @@ class Game {
         const hit = W.collide(D.pos, 0.35);
         if (hit && D.alive) {
           this.fx.explosion(D.pos.clone(), false); this.sfx.boom(0);
-          if (m.mode === 'kamikaze') { this.ui.lost('ВТРАТА СИГНАЛУ', 'Дрон зачепив ' + (hit === 'земля' ? 'землю' : hit === 'дерево' ? 'дерево' : hit === 'дроти' ? 'дроти' : 'будинок')); D.alive = false; this.finish(false, 'Дрон розбився, не долетівши до цілі', 1.8); }
+          if (m.mode === 'kamikaze') { this.ui.lost('ВТРАТА СИГНАЛУ', 'Дрон зачепив ' + (hit === 'земля' ? 'землю' : hit === 'дерево' ? 'дерево' : hit === 'дроти' ? 'дроти' : 'будинок')); D.alive = false; this.sfx.motorStop(); this.afterDroneLost('Дрон розбився, не долетівши до цілі'); }
           else this.crash(hit);
         }
       }
@@ -680,27 +740,39 @@ class Game {
         const d = Math.hypot(D.pos.x - t.pos.x, D.pos.z - t.pos.z), h = D.pos.y - t.pos.y;
         if (d < 110 && h < 42) { const k = (1 - d / 110) * (1 - h / 42); if (k > danger) { danger = k; shooter = t; } }
       }
-      D.expo = clamp(D.expo + (danger > 0 ? danger * dt * 0.75 : -dt * 0.25), 0, 1);
+      D.expo = clamp(D.expo + (danger > 0 ? danger * dt * 0.75 * this.k.expo : -dt * 0.25), 0, 1);
       if (danger > 0 && Math.random() < dt * 6 * danger) this.tracer(shooter.pos.clone().setY(shooter.pos.y + 2.5), D.pos);
       if (D.expo >= 1) { this.fx.explosion(D.pos.clone(), false); this.crash('збито'); }
     }
     this.ui.danger(D.kind === 'bomber' ? D.expo : 0);
 
-    /* колона */
+    /* колона і Шахеди */
     if (this.convoy) {
       const C = this.convoy;
       for (const t of this.targets) {
-        if (!t.convoy || !t.alive || t.escaped) continue;
+        if (t.falling) {
+          t.fv.y -= 9.8 * dt; t.pos.addScaledVector(t.fv, dt); t.g.rotation.x += dt * 3; t.g.rotation.z -= dt * 1.5;
+          if (Math.random() < dt * 20) this.fx.sprite(TEX.smoke, t.pos.clone(), { size: 2, v: new V3(0, 1, 0), life: 2.5, grow: 2, op: 0.7, color: 0x333333 });
+          if (t.pos.y <= W.height(t.pos.x, t.pos.z)) { t.falling = false; t.g.visible = false; this.fx.explosion(t.pos.clone(), false); this.sfx.boom(t.pos.distanceTo(D.pos)); }
+          continue;
+        }
+        if (!t.route || !t.alive || t.escaped) continue;
+        const R = t.route;
         t.dist += t.speed * dt;
-        const d = clamp(t.dist, 0, C.total);
-        const s = C.segs.find(s => d <= s.s + s.l) || C.segs[C.segs.length - 1];
+        const d = clamp(t.dist, 0, R.total);
+        const s = R.segs.find(s => d <= s.s + s.l) || R.segs[R.segs.length - 1];
         const k = (d - s.s) / s.l, x = lerp(s.a[0], s.b[0], k), z = lerp(s.a[1], s.b[1], k);
-        t.pos.set(x, W.height(x, z), z); t.g.rotation.y = -Math.atan2(s.b[1] - s.a[1], s.b[0] - s.a[0]);
+        const y = t.fly ? W.height(x, z) + lerp(s.a[2] || 60, s.b[2] || 60, k) : W.height(x, z);
+        t.pos.set(x, y, z); t.g.rotation.y = -Math.atan2(s.b[1] - s.a[1], s.b[0] - s.a[0]);
+        if (t.fly) t.g.rotation.z = Math.sin(this.t * 2 + t.dist * 0.01) * 0.05;
         t.g.visible = t.dist > 0;
-        if (t.dist >= C.total) { t.escaped = true; t.alive = false; t.g.visible = false; C.escaped++; this.ui.kill(t); this.ui.message('МАШИНА ВТЕКЛА!', 1.3, 'warn'); }
+        if (t.dist >= R.total) {
+          t.escaped = true; t.alive = false; t.g.visible = false; C.escaped++; this.ui.kill(t);
+          this.ui.message(t.fly ? 'ШАХЕД ПРОРВАВСЯ!' : 'МАШИНА ВТЕКЛА!', 1.3, 'warn'); this.sfx.warn();
+        }
       }
       const canStill = this.targets.filter(t => t.alive).length + this.destroyed;
-      if (!this.over && canStill < m.need) this.finish(false, 'Колона втекла — замало знищено', 1.2);
+      if (!this.over && canStill < m.need) this.finish(false, m.flyers ? 'Шахеди прорвалися до міста' : 'Колона втекла — замало знищено', 1.2);
     }
 
     /* бомби */
@@ -743,7 +815,7 @@ class Game {
       this.rings.forEach((rr, i) => { if (!rr.done) { rr.mesh.material.opacity = i === this.ringIdx ? 0.95 : 0.3; rr.mesh.scale.setScalar(i === this.ringIdx ? 1 + Math.sin(this.t * 6) * 0.04 : 1); } });
     }
 
-    if (!this.over && this.t > m.time) this.finish(false, 'Час вийшов', 0.5);
+    if (!this.over && this.t > this.timeLimit) this.finish(false, 'Час вийшов', 0.5);
 
     /* свині падають */
     for (const t of this.targets) if (t.pig && t.fall != null && t.fall < 1) { t.fall += dt * 2; t.pig.material.rotation = -t.fall * 1.4; t.pig.position.y -= dt * 0.8; }
@@ -766,7 +838,7 @@ class Game {
       this.aim.visible = this.aimDot.visible = !!p && D.ammo > 0;
       if (p) {
         this.aim.position.set(p.x, p.y + 0.4, p.z); this.aimDot.position.copy(this.aim.position);
-        const on = this.targets.some(t => t.alive && Math.hypot(t.pos.x - p.x, t.pos.z - p.z) < t.rad + 2.5);
+        const on = this.targets.some(t => t.alive && Math.hypot(t.pos.x - p.x, t.pos.z - p.z) < t.rad + 2.5 + this.k.blast);
         this.aim.material.color.setHex(on ? 0xff3b30 : 0xffffff);
         this.aim.scale.setScalar(clamp(agl / 60, 0.6, 2));
         this.aimOn = on;
@@ -790,4 +862,5 @@ class Game {
 }
 
 window.Game = Game;
+window.RinoKit = { World, Fx, makeVehicle, ENVS, TEX, texInit, imgTex, box, cyl, rng, hash2, clamp, lerp, col, smooth };
 })();

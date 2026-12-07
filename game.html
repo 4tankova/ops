@@ -127,6 +127,27 @@ body.kbd #stickZone,body.kbd .cbtns,body.kbd #stickHint{display:none}
 #lost b{display:block;font-size:clamp(26px,6vw,52px);letter-spacing:.08em;animation:blink .6s steps(2) infinite}
 @keyframes blink{50%{opacity:.35}}
 
+/* Рубіж */
+canvas#c2{position:fixed;inset:0;width:100vw;height:100vh;display:block;touch-action:none}
+#dhud{position:fixed;inset:0;z-index:5;pointer-events:none}
+.dtop{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:max(8px,env(safe-area-inset-top)) max(64px,calc(env(safe-area-inset-right) + 64px)) 8px max(10px,env(safe-area-inset-left));background:linear-gradient(rgba(0,0,0,.55),transparent);pointer-events:none}
+.dtop>*{pointer-events:auto}
+.dchip{background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:6px 11px;font-weight:800;font-size:.9rem;white-space:nowrap}
+.dchip b{font-variant-numeric:tabular-nums}
+#dmsg{position:absolute;left:50%;top:22%;transform:translateX(-50%);font-weight:900;font-size:clamp(18px,3.4vw,30px);text-align:center;text-shadow:0 2px 8px #000,0 0 2px #000;transition:opacity .3s;opacity:0;white-space:nowrap}
+#dflash{position:absolute;inset:0;box-shadow:inset 0 0 120px 40px rgba(255,30,20,.8);opacity:0;transition:opacity .15s}
+#dpanel{position:absolute;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(760px,calc(100% - 20px));max-height:52vh;overflow:auto;background:linear-gradient(170deg,rgba(36,48,25,.96),rgba(14,20,9,.97));border:1px solid rgba(201,178,124,.4);border-radius:18px;padding:12px;pointer-events:auto;box-shadow:0 18px 50px rgba(0,0,0,.6)}
+.dph{display:flex;align-items:center;gap:8px;margin-bottom:8px}.dph b{font-size:1.05rem}
+.dx{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.1)}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.dtw{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px;border-radius:12px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14)}
+.dtw .ic{font-size:1.5rem}.dtw b{font-size:.92rem}.dtw .c{color:var(--accent);font-weight:800;font-size:.85rem}.dtw small{color:var(--muted);font-size:.72rem;line-height:1.3}
+.dtw.poor{opacity:.5}.dtw.lock{opacity:.35}
+.dstats{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.dstats span{background:rgba(0,0,0,.3);border-radius:8px;padding:5px 9px;font-size:.82rem;font-weight:700}
+.drow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.btn.poor{opacity:.5}
+@media (max-width:640px){.dchip{font-size:.78rem;padding:5px 8px}.dtime{display:none}.dgrid{grid-template-columns:repeat(2,1fr)}.dtw small{display:none}}
+@media (max-height:500px){#dpanel{padding:8px;max-height:62vh}.dgrid{grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px}.dtw{padding:7px}.dtw .ic{font-size:1.2rem}.dtw small{display:none}.dph{margin-bottom:4px}#dmsg{font-size:16px;top:18%}.dchip{font-size:.78rem;padding:4px 8px}}
+
 /* модальні вікна */
 .modal{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.72);backdrop-filter:blur(6px);display:grid;place-items:center;padding:16px;overflow:auto}
 .sheet{width:min(520px,100%);max-height:calc(100vh - 32px);overflow:auto;background:linear-gradient(170deg,#243019,#111809);border:1px solid rgba(201,178,124,.35);border-radius:22px;padding:20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
@@ -184,6 +205,7 @@ input.in:focus{border-color:var(--accent)}
 </head>
 <body>
 <canvas id="c"></canvas>
+<canvas id="c2" hidden></canvas>
 
 <!-- OSD -->
 <div id="hud" hidden>
@@ -211,6 +233,22 @@ input.in:focus{border-color:var(--accent)}
 <div id="rotate" hidden>📱↻ Поверніть телефон горизонтально — так краще видно</div>
 <div id="lost" hidden><canvas width="160" height="90"></canvas><div><b id="lostT">ВТРАТА СИГНАЛУ</b><span id="lostS"></span></div></div>
 
+<!-- Рубіж -->
+<div id="dhud" hidden>
+  <div class="dtop">
+    <span class="dchip" title="Гривні">💰 <b id="dMoney">0</b></span>
+    <span class="dchip" title="Життя позиції">❤️ <b id="dLives">0</b></span>
+    <span class="dchip" title="Хвиля">🌊 <b id="dWave">0</b></span>
+    <span class="dchip dtime">⏱ <b id="dTime">0:00</b></span>
+    <span class="grow"></span>
+    <button id="dNext" class="btn primary small">▶ Хвиля</button>
+    <button id="dSpeed" class="btn small">x1</button>
+  </div>
+  <div id="dmsg"></div>
+  <div id="dflash"></div>
+  <div id="dpanel" hidden></div>
+</div>
+
 <!-- Меню -->
 <section id="menu" class="screen">
   <div class="bar">
@@ -226,16 +264,16 @@ input.in:focus{border-color:var(--accent)}
     <div class="logo-sub">ОПЕРАЦІЯ</div>
     <div class="tag">Продовження «Пригод носоріжок» · до виходу другої частини</div>
     <div class="modes">
-      <button class="mode" id="modeSky"><b>НЕБО</b><small>FPV і дрони-скидачі · 5 місій</small><span class="stars" id="skyStars">★ 0 / 15</span><img src="img/drone.webp" alt=""></button>
-      <div class="mode locked"><span class="soon">НЕЗАБАРОМ</span><b>РУБІЖ</b><small>Оборона позицій · дрони, танки, РЕБ</small><span class="stars">🔒</span><img src="img/boss-0.webp" alt=""></div>
+      <button class="mode" id="modeSky"><b>НЕБО</b><small>FPV, скиди, перехоплення Шахедів · 15 місій</small><span class="stars" id="skyStars">★ 0 / 45</span><img src="img/drone.webp" alt=""></button>
+      <button class="mode" id="modeLand"><span class="soon">НОВЕ</span><b>РУБІЖ</b><small>Оборона позицій · 8 місій</small><span class="stars" id="landStars">★ 0 / 24</span><img src="img/boss-0.webp" alt=""></button>
     </div>
   </div>
   <div class="foot">4 ОВМБр за підтримки відділу ППП та ЦВС · Слава Україні!</div>
 </section>
 
 <section id="missions" class="screen" hidden>
-  <div class="bar"><button class="ic" id="mBack">←</button><span class="grow"></span><span class="chip">★ <span id="mStars">0</span> / 15</span></div>
-  <div class="wrap"><h2 class="title">Небо · місії</h2><div class="mlist" id="mlist"></div></div>
+  <div class="bar"><button class="ic" id="mBack">←</button><span class="grow"></span><span class="chip">★ <span id="mStars">0</span></span></div>
+  <div class="wrap"><h2 class="title" id="mTitle">Небо · місії</h2><div class="tabs" id="diffTabs" style="max-width:520px"></div><p class="muted" id="diffNote" style="margin:8px 0 14px"></p><div class="mlist" id="mlist"></div></div>
 </section>
 
 <section id="brief" class="screen" hidden>
@@ -304,6 +342,8 @@ input.in:focus{border-color:var(--accent)}
 <script src="js/audio.js"></script>
 <script src="js/missions.js"></script>
 <script src="js/fpv.js"></script>
+<script src="js/rubizh-missions.js"></script>
+<script src="js/rubizh.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>
