@@ -36,14 +36,14 @@ const ENEMIES = {
 /* ---------- модель споруди ---------- */
 function makeTower(type){
   const g = new THREE.Group(), head = new THREE.Group(); g.add(head);
-  const bags = () => { const r = new THREE.Mesh(new THREE.TorusGeometry(2.5, 0.75, 5, 14), new THREE.MeshLambertMaterial({ color: 0x9a8656 })); r.rotation.x = Math.PI / 2; r.position.y = 0.5; g.add(r); };
+  const bags = () => { const tg = new THREE.TorusGeometry(2.5, 0.8, 8, 20), uv = tg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 4, uv.getY(i)); const r = new THREE.Mesh(tg, new THREE.MeshStandardMaterial({ map: window.Look.tex.bags, roughness: 1 })); r.castShadow = r.receiveShadow = true; r.rotation.x = Math.PI / 2; r.position.y = 0.5; r.scale.z = 0.8; g.add(r); };
   const OL = 0x4f5d37, DK = 0x2a2d25;
   if (type === 'mg') { bags(); head.position.y = 1.3; const gun = box(2.6, 0.3, 0.3, DK, 0.8, 0, 0); head.add(gun, box(0.8, 0.5, 0.6, OL, -0.3, 0, 0)); const st = cyl(0.12, 0.12, 1.2, DK, 5); st.position.y = 0.6; g.add(st); }
   if (type === 'mortar') { bags(); head.position.y = 0.8; const t = cyl(0.3, 0.36, 2.6, DK, 8); t.rotation.z = -0.8; t.position.set(0.5, 0.6, 0); head.add(t, box(1.2, 0.2, 1.2, DK, 0, 0, 0)); }
   if (type === 'atgm') { bags(); head.position.y = 1.6; for (let i = 0; i < 3; i++) { const l = cyl(0.06, 0.06, 1.8, DK, 4); l.position.set(Math.cos(i * 2.1) * 0.5, 0.8, Math.sin(i * 2.1) * 0.5); l.rotation.z = Math.cos(i * 2.1) * 0.3; l.rotation.x = -Math.sin(i * 2.1) * 0.3; g.add(l); } const tube = cyl(0.22, 0.22, 2.2, OL, 8); tube.rotation.z = Math.PI / 2; head.add(tube, box(0.5, 0.5, 0.5, DK, -0.4, -0.3, 0.3)); }
   if (type === 'aa') { g.add(box(6, 1.4, 3, OL, 0, 1.1, 0), box(6, 0.8, 0.7, DK, 0, 0.4, 1.2), box(6, 0.8, 0.7, DK, 0, 0.4, -1.2)); head.position.y = 2.4; head.add(box(2.6, 1.3, 2.4, 0x5d6b42, 0, 0, 0)); for (const z of [-1.4, 1.4]) { const b = cyl(0.09, 0.09, 3.6, DK, 5); b.rotation.z = Math.PI / 2 - 0.25; b.position.set(1.6, 0.6, z); head.add(b); } const rad = box(0.1, 1, 1.4, DK, -1, 1, 0); head.add(rad); }
   if (type === 'reb') { const m = cyl(0.25, 0.35, 10, 0x707780, 6); m.position.y = 5; g.add(m, box(2.4, 1.6, 2, OL, 1.8, 0.8, 0)); head.position.y = 8.5; for (let i = 0; i < 3; i++) { const b = box(3.4 - i * 0.8, 0.14, 0.14, 0x8a9099, 0, i * 1.2, 0); b.rotation.y = i * 1.1; head.add(b); } }
-  if (type === 'fpv') { const tent = new THREE.Mesh(new THREE.ConeGeometry(3, 2.6, 4), new THREE.MeshLambertMaterial({ color: 0x55633b })); tent.position.y = 1.3; tent.rotation.y = Math.PI / 4; g.add(tent); const a = cyl(0.06, 0.08, 6, 0x777777, 4); a.position.set(2.4, 3, 1.5); g.add(a); head.position.set(-2.6, 0.9, 0); head.add(box(1.4, 0.15, 1.4, DK, 0, 0, 0)); }
+  if (type === 'fpv') { const tent = new THREE.Mesh(new THREE.ConeGeometry(3, 2.6, 4), new THREE.MeshStandardMaterial({ color: 0x9aa880, map: window.Look.tex.camo, roughness: 1 })); tent.castShadow = true; tent.position.y = 1.3; tent.rotation.y = Math.PI / 4; g.add(tent); const a = cyl(0.06, 0.08, 6, 0x777777, 4); a.position.set(2.4, 3, 1.5); g.add(a); head.position.set(-2.6, 0.9, 0); head.add(box(1.4, 0.15, 1.4, DK, 0, 0, 0)); }
   const lvl = new THREE.Group(); lvl.position.y = type === 'reb' ? 11 : 4; g.add(lvl);
   return { g, head, lvl };
 }
@@ -77,7 +77,8 @@ class Defense {
     const E = this.env = ENVS[m.env], sc = this.scene;
     sc.fog = new THREE.Fog(E.fog, 500, 1300);
     this.hemi = new THREE.HemisphereLight(E.night ? 0x9fb8e6 : E.hemi[0], E.hemi[1], E.night ? 3.4 : E.hemi[2] * 1.05); sc.add(this.hemi);
-    const sun = new THREE.DirectionalLight(E.sun[0], E.night ? 1.6 : E.sun[1]); sun.position.set(...E.sunDir).multiplyScalar(100); sc.add(sun);
+    const sun = new THREE.DirectionalLight(E.sun[0], E.night ? 1.6 : E.sun[1]); sc.add(sun); sc.add(sun.target); this.sun = sun;
+    window.Look.setupRenderer(this.renderer, settings.quality);
     sc.background = col(E.night ? 0x0c1424 : E.hor);
     texInit();
 
@@ -107,10 +108,10 @@ class Defense {
     this.world = new World(sc, { seed: m.seed, noFields: true, roadW: 8, roads: m.paths, targets: pads.concat([this.base]), villages: m.villages, start: { x: this.base.x, z: this.base.z }, lines: [] }, E);
     this.fx = new Fx(sc);
     const W = this.world;
-    const padMat = new THREE.MeshLambertMaterial({ color: 0x9c8a62 }), ringMat = new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.85, fog: false });
+    const padMat = new THREE.MeshLambertMaterial({ color: 0xc9b28a, map: window.Look.tex.bags }), ringMat = new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.85, fog: false });
     this.pads = pads.map(p => {
       const y = W.height(p.x, p.z);
-      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 6, 0.6, 20), padMat); mesh.position.set(p.x, y + 0.2, p.z); sc.add(mesh);
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 6, 0.6, 20), padMat); mesh.receiveShadow = true; mesh.position.set(p.x, y + 0.2, p.z); sc.add(mesh);
       const ring = new THREE.Mesh(new THREE.RingGeometry(4.6, 5.5, 32), ringMat); ring.rotation.x = -Math.PI / 2; ring.position.set(p.x, y + 0.55, p.z); sc.add(ring);
       const plus = new THREE.Group(); plus.add(box(4.4, 0.15, 1, 0xffd166, 0, 0, 0), box(1, 0.15, 4.4, 0xffd166, 0, 0, 0)); plus.position.set(p.x, y + 0.6, p.z); sc.add(plus);
       plus.children.forEach(c => { c.material = ringMat; });
@@ -135,6 +136,11 @@ class Defense {
     this.bounds = { x0: Math.min(...xs) - 20, x1: Math.max(...xs) + 20, z0: Math.min(...zs) - 20, z1: Math.max(...zs) + 20 };
     this.cam = { x: (this.bounds.x0 + this.bounds.x1) / 2, z: (this.bounds.z0 + this.bounds.z1) / 2 + 20, dist: innerWidth < 700 ? 280 : 215, yaw: 0, pitch: 1.0 };
     this.updateCam();
+    /* сонце й тіні на всю карту */
+    const cx = (this.bounds.x0 + this.bounds.x1) / 2, cz = (this.bounds.z0 + this.bounds.z1) / 2, ch = W.height(cx, cz);
+    sun.target.position.set(cx, ch, cz); sun.position.set(cx, ch, cz).add(new V3(...E.sunDir).normalize().multiplyScalar(450));
+    if (settings.quality === 'high') window.Look.sunShadow(sun, 270, innerWidth > 900 ? 4096 : 2048);
+    this.snow = E.snow ? new window.Look.Snow(sc, settings.quality === 'high' ? 4000 : 2000, 420, 1.6) : null;
 
     $('dhud').hidden = false; $('pauseBtn').hidden = false; this.canvas.hidden = false;
     this.closePanel(); this.hud(); this.msg('Ставте оборону! Натисніть на жовте коло «+»', 3);
@@ -352,6 +358,7 @@ class Defense {
     if (this.paused || document.hidden) return;
     for (let i = 0; i < this.speed; i++) this.update(dt);
     this.fx.update(dt * this.speed, this.world);
+    if (this.snow) this.snow.update(dt, new V3(this.cam.x, this.world.height(this.cam.x, this.cam.z) + 60, this.cam.z));
     this.render(dt);
   }
   routePos(route, dist, out){

@@ -204,7 +204,7 @@ function fly(){
   $('endM').hidden = true; $('pauseM').hidden = true; $('lost').hidden = true;
   if (MODE === 'land') {
     if (game && game.running) game.stop();
-    $('c').hidden = true;
+    $('c').hidden = true; $('hud').hidden = true; $('ctl').hidden = true; $('kbdHint').hidden = true; $('lost').hidden = true;
     if (!def) def = new Defense($('c2'), UI, sfx);
     active = def; def.start(cur, { quality: P.set.quality, diff: P.set.diff });
     Acc.beat && Acc.beat('Рубіж: ' + cur.title);
