@@ -65,9 +65,12 @@ class World {
     this.group = new THREE.Group(); scene.add(this.group);
     this.r = rng(m.seed * 7919 + 3);
     this.roads = (m.roads || []).slice();
-    if (m.convoy) this.roads.push(m.convoy.path);
+    this.rivers = (m.rivers || []).map(r => ({ p: r.path, w: r.w || 22 }));
+    this.rails = m.rail ? [m.rail] : [];
+    this.trenches = m.trenches || [];
+    if (m.convoy && !m.convoy.water && !m.convoy.rail) this.roads.push(m.convoy.path);
     this.flat = [];
-    (m.targets || []).forEach(t => this.flat.push({ x: t.x, z: t.z, r: 14 }));
+    (m.targets || []).forEach(t => { if (t.t !== 'bridge') this.flat.push({ x: t.x, z: t.z, r: 14 }); });
     (m.villages || []).forEach(v => this.flat.push({ x: v.x, z: v.z, r: v.r * 0.8 }));
     this.flat.push({ x: m.start.x, z: m.start.z, r: 20 });
     this.flat.forEach(f => f.h = this.lowH(f.x, f.z));
@@ -85,11 +88,18 @@ class World {
     for (const p of this.roads) for (let i = 0; i < p.length - 1; i++) d = Math.min(d, segDist(x, z, p[i][0], p[i][1], p[i + 1][0], p[i + 1][1]));
     return d;
   }
+  polyDist(list, x, z){ let d = 1e9; for (const p of list) for (let i = 0; i < p.length - 1; i++) d = Math.min(d, segDist(x, z, p[i][0], p[i][1], p[i + 1][0], p[i + 1][1])); return d; }
+  /* відстань до краю води (від'ємна — у воді) */
+  bank(x, z){ let d = 1e9; for (const r of this.rivers) d = Math.min(d, this.polyDist([r.p], x, z) - r.w / 2); return d; }
+  waterY(x, z){ return this.lowH(x, z) - 1.3; }
   height(x, z){
     let h = this.lowH(x, z) + (fbm(x / 70, z / 70, this.seed + 5) - 0.5) * 7;
     const rd = this.roadDist(x, z);
     if (rd < 16) h = lerp(h, this.lowH(x, z), smooth(16, 6, rd));
+    if (this.rails.length) { const d = this.polyDist(this.rails, x, z); if (d < 14) h = lerp(h, this.lowH(x, z) + 0.6, smooth(14, 4, d)); }
     for (const f of this.flat) { const d = Math.hypot(x - f.x, z - f.z); if (d < f.r + 30) h = lerp(h, f.h, smooth(f.r + 30, f.r, d)); }
+    if (this.rivers.length) { const b = this.bank(x, z); if (b < 20) { h = lerp(h, this.lowH(x, z), smooth(20, 2, b)); if (b < 3) h -= 3.8 * smooth(3, -5, b); } }
+    if (this.trenches.length) { const d = this.polyDist(this.trenches, x, z); if (d < 3.4) h += d < 1.5 ? -1.5 * smooth(1.5, 0.6, d) : 0.55 * Math.sin((d - 1.5) / 1.9 * Math.PI); }
     for (const c of this.craters) { const dx = x - c.x, dz = z - c.z; const d2 = dx * dx + dz * dz; if (d2 < c.rad * c.rad) { const k = 1 - Math.sqrt(d2) / c.rad; h -= k * k * c.rad * 0.35; } }
     return h;
   }
@@ -114,6 +124,9 @@ class World {
       if (fi) { tmp.copy(fi.f.c ? cF1 : cF2); tmp.offsetHSL(0, 0, Math.sin(fi.lz * 0.9) * 0.025); }
       const rd = this.roadDist(x, z);
       const RW = this.m.roadW || 5.5; if (rd < RW) tmp.lerp(cD, smooth(RW, RW * 0.45, rd));
+      if (this.rivers.length) { const b = this.bank(x, z); if (b < 7) tmp.lerp(E.snow ? col(0xdfe6ea) : col(0xa89a72), smooth(7, 0, b) * 0.85); if (b < 0) tmp.lerp(col(0x3f4a3a), 0.6); }
+      if (this.rails.length) { const d = this.polyDist(this.rails, x, z); if (d < 3.2) tmp.lerp(col(0x6f6a62), smooth(3.2, 1.6, d)); }
+      if (this.trenches.length) { const d = this.polyDist(this.trenches, x, z); if (d < 3.4) tmp.lerp(col(E.snow ? 0x8b8378 : 0x5a4836), smooth(3.4, 1, d) * 0.9); }
       for (const c of this.craters) { const d = Math.hypot(x - c.x, z - c.z); if (d < c.rad * 1.3) tmp.lerp(cC, smooth(c.rad * 1.3, c.rad * 0.4, d) * 0.85); }
       tmp.offsetHSL(0, 0, (hash2(i, 7, seed) - 0.5) * 0.04);
       tmp.multiplyScalar(1.17);
@@ -203,6 +216,9 @@ class World {
       for (const f of forced) if (Math.hypot(jx - f[0], jz - f[1]) < f[2]) p = 0.6;
       if (hash2(x, z, seed + 4) > p) continue;
       if (this.roadDist(jx, jz) < 8 || this.inField(jx, jz)) continue;
+      if (this.rivers.length && this.bank(jx, jz) < 6) continue;
+      if (this.rails.length && this.polyDist(this.rails, jx, jz) < 8) continue;
+      if (this.trenches.length && this.polyDist(this.trenches, jx, jz) < 5) continue;
       if (this.flat.some(f => Math.hypot(jx - f.x, jz - f.z) < f.r + 5)) continue;
       if (this.boxes.some(b => jx > b.x0 - 3 && jx < b.x1 + 3 && jz > b.z0 - 3 && jz < b.z1 + 3)) continue;
       cand.push([jx, jz]);
@@ -225,7 +241,77 @@ class World {
     });
     pines.count = np; leafs.count = nl;
     [trunks, pines, leafs].forEach(m => { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; m.castShadow = true; m.receiveShadow = true; this.group.add(m); });
+    this.details();
   }
+  /* вода, рейки, їжаки, згоріла техніка, трава */
+  details(){
+    const E = this.env, L = window.Look, LT = L.tex, r = this.r, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), SC = new V3(1, 1, 1), P = new V3();
+    this.water = [];
+    for (const rv of this.rivers) {
+      const pts = [], P0 = rv.p;
+      for (let i = 0; i < P0.length - 1; i++) { const [ax, az] = P0[i], [bx, bz] = P0[i + 1], l = Math.hypot(bx - ax, bz - az), n = Math.ceil(l / 5); for (let k = 0; k < n; k++) pts.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n, -(bz - az) / l, (bx - ax) / l]); }
+      const last = P0[P0.length - 1], pl = P0[P0.length - 2], ll = Math.hypot(last[0] - pl[0], last[1] - pl[1]); pts.push([last[0], last[1], -(last[1] - pl[1]) / ll, (last[0] - pl[0]) / ll]);
+      const pos = [], uv = [], idx = [], hw = rv.w / 2 + 4;
+      pts.forEach(([x, z, nx, nz], i) => { const y = this.waterY(x, z); pos.push(x + nx * hw, y, z + nz * hw, x - nx * hw, y, z - nz * hw); uv.push(0, i * 0.25, 1.5, i * 0.25); if (i) { const a = (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } });
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+      const tx = LT.water.clone(); tx.needsUpdate = true; tx.repeat.set(1, 1);
+      const ice = E.snow;
+      const mat = new THREE.MeshStandardMaterial({ color: ice ? 0xbfd2de : E.night ? 0x1a2630 : E.sunDir[1] < 0.3 ? 0x5a5e6a : 0x3f6272, map: tx, roughness: ice ? 0.35 : 0.08, metalness: ice ? 0.1 : 0.45, transparent: !ice, opacity: 0.9, side: THREE.DoubleSide });
+      const w = new THREE.Mesh(g, mat); w.receiveShadow = true; this.group.add(w); this.water.push({ tx, ice });
+    }
+    /* залізниця */
+    for (const rl of this.rails) {
+      const sl = []; const railMat = new THREE.MeshStandardMaterial({ color: 0x5a5550, map: LT.rust, roughness: 0.5, metalness: 0.6 });
+      for (let i = 0; i < rl.length - 1; i++) {
+        const [ax, az] = rl[i], [bx, bz] = rl[i + 1], l = Math.hypot(bx - ax, bz - az), ang = Math.atan2(bz - az, bx - ax), nx = -(bz - az) / l, nz = (bx - ax) / l;
+        for (let k = 0; k < l; k += 1.3) sl.push([ax + (bx - ax) * k / l, az + (bz - az) * k / l, ang]);
+        const n = Math.ceil(l / 12);
+        for (let k = 0; k < n; k++) for (const o of [-0.75, 0.75]) {
+          const x1 = ax + (bx - ax) * k / n, z1 = az + (bz - az) * k / n, x2 = ax + (bx - ax) * (k + 1) / n, z2 = az + (bz - az) * (k + 1) / n;
+          const y1 = this.height(x1, z1), y2 = this.height(x2, z2), len = Math.hypot(x2 - x1, z2 - z1);
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(len + 0.05, 0.16, 0.09), railMat);
+          rail.position.set((x1 + x2) / 2 + nx * o, (y1 + y2) / 2 + 0.42, (z1 + z2) / 2 + nz * o); rail.rotation.y = -ang; rail.rotation.z = Math.atan2(y2 - y1, len); this.group.add(rail);
+        }
+      }
+      const sleepers = new THREE.InstancedMesh(new THREE.BoxGeometry(0.28, 0.16, 2.5), new THREE.MeshLambertMaterial({ color: 0x4a3a2c, map: LT.wood }), sl.length);
+      sl.forEach(([x, z, a], i) => { Q.setFromAxisAngle(new V3(0, 1, 0), -a); P.set(x, this.height(x, z) + 0.3, z); M.compose(P, Q, SC); sleepers.setMatrixAt(i, M); });
+      sleepers.receiveShadow = true; this.group.add(sleepers);
+    }
+    /* протитанкові «їжаки» вздовж окопів */
+    if (this.trenches.length) {
+      if (!L.geo.hedge) L.geo.hedge = L.hedgehogGeo();
+      const list = [];
+      for (const tr of this.trenches) for (let i = 0; i < tr.length - 1; i++) { const [ax, az] = tr[i], [bx, bz] = tr[i + 1], l = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / l, nz = (bx - ax) / l; for (let k = 6; k < l; k += 9) list.push([ax + (bx - ax) * k / l + nx * 9, az + (bz - az) * k / l + nz * 9]); }
+      const hh = new THREE.InstancedMesh(L.geo.hedge, new THREE.MeshStandardMaterial({ color: 0x6d6a64, map: LT.rust, roughness: 0.6, metalness: 0.5, vertexColors: true }), list.length);
+      list.forEach(([x, z], i) => { Q.setFromAxisAngle(new V3(0, 1, 0), r() * 6); P.set(x, this.height(x, z) - 0.1, z); M.compose(P, Q, SC); hh.setMatrixAt(i, M); this.trees.push({ x, z, r: 1.3, h: P.y + 1.8 }); this.addGrid(this.trees.length - 1); });
+      hh.castShadow = hh.receiveShadow = true; this.group.add(hh);
+    }
+    /* згоріла техніка на дорогах */
+    const nw = this.m.wrecks != null ? this.m.wrecks : 5;
+    for (let i = 0; i < nw && this.roads.length; i++) {
+      const rp = this.roads[i % this.roads.length], k = Math.floor(r() * (rp.length - 1)), t = r(), x = rp[k][0] + (rp[k + 1][0] - rp[k][0]) * t + (r() - 0.5) * 8, z = rp[k][1] + (rp[k + 1][1] - rp[k][1]) * t + (r() - 0.5) * 8;
+      if (Math.hypot(x - this.m.start.x, z - this.m.start.z) < 60) continue;
+      const v = makeVehicle(['tank', 'bmp', 'truck'][i % 3]); v.g.position.set(x, this.height(x, z) - 0.15, z); v.g.rotation.set((r() - 0.5) * 0.15, r() * 6, (r() - 0.5) * 0.2);
+      v.g.traverse(o => { if (o.material && o.material.color) { o.material.color.setHex(0x3a3530); o.material.map = null; o.material.roughness = 1; } });
+      if (v.g.userData.turret) { v.g.userData.turret.position.x += 2; v.g.userData.turret.rotation.z = 0.4; }
+      this.group.add(v.g); this.trees.push({ x, z, r: 3.2, h: this.height(x, z) + 2.5 }); this.addGrid(this.trees.length - 1);
+    }
+    /* кущі трави (висока якість, не взимку) */
+    if (this.m.quality === 'high' && !E.snow) {
+      if (!L.geo.tuft) L.geo.tuft = L.tuftGeo();
+      const n = 7000, tu = new THREE.InstancedMesh(L.geo.tuft, new THREE.MeshLambertMaterial({ map: LT.grass, alphaTest: 0.4, vertexColors: true }), n);
+      const C = new THREE.Color(); let c = 0;
+      for (let i = 0; i < n * 2 && c < n; i++) {
+        const x = (r() - 0.5) * 900, z = (r() - 0.5) * 900;
+        if (this.roadDist(x, z) < 5 || (this.rivers.length && this.bank(x, z) < 2)) continue;
+        const s = 0.8 + r() * 1.2; Q.setFromAxisAngle(new V3(0, 1, 0), r() * 6); P.set(x, this.height(x, z) - 0.05, z); SC.set(s, s * (0.7 + r() * 0.6), s); M.compose(P, Q, SC); tu.setMatrixAt(c, M);
+        C.setHex(r() < 0.5 ? E.g.a : E.g.b).multiplyScalar(0.9 + r() * 0.4); tu.setColorAt(c++, C);
+      }
+      tu.count = c; tu.instanceMatrix.needsUpdate = true; tu.instanceColor.needsUpdate = true; this.group.add(tu);
+      SC.set(1, 1, 1);
+    }
+  }
+  tick(dt){ for (const w of (this.water || [])) if (!w.ice) { w.tx.offset.y -= dt * 0.04; w.tx.offset.x = Math.sin(performance.now() / 3000) * 0.02; } }
   addGrid(i){ const t = this.trees[i], k = Math.floor(t.x / 16) + ',' + Math.floor(t.z / 16); if (!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(i); }
   /* перевірка зіткнення: повертає опис перешкоди або null */
   collide(p, rad){
@@ -319,6 +405,66 @@ function makeVehicle(type){
     const net = box(10, 0.15, 8, 0x55613c, 0, 2.3, 0, T.camo); g.add(net); hot.push(net);
     const ant = cyl(0.06, 0.09, 7, 0x777777, 5); ant.position.set(3.5, 5.5, 2.5); g.add(ant);
     for (let i = 0; i < 4; i++) g.add(box(1.2, 0.8, 0.9, 0xb0956a, -5.6, 0.4, -2.5 + i * 1.5, T.wood));
+  } else if (type === 'boat') {
+    const hull = profile([[-3.2, 0], [2.4, 0], [3.6, 0.9], [-3.3, 0.9]], 2.2, 0xffffff, T.camo); g.add(hull); hot.push(hull);
+    g.add(box(1.6, 1.0, 1.7, 0xffffff, -0.6, 1.4, 0, T.camo));
+    const gl = box(0.06, 0.45, 1.5, 0x1a2228, 0.22, 1.55, 0); gl.material.roughness = 0.15; gl.material.metalness = 0.6; g.add(gl);
+    const mot = box(0.5, 0.9, 0.5, 0x222222, -3.4, 0.6, 0); g.add(mot); hot.push(mot);
+    const mg = cyl(0.05, 0.05, 1.4, 0x222222, 5); mg.rotation.z = Math.PI / 2; mg.position.set(1.6, 1.3, 0); g.add(mg);
+    for (const s of [-1, 1]) g.add(zmark(-0.5, 0.5, s * 1.12, 0.6, s > 0 ? 0 : Math.PI));
+  } else if (type === 'bridge') {
+    const deck = box(30, 0.9, 7, 0x8c8a84, 0, 4.4, 0, T.plaster); g.add(deck); hot.push(deck);
+    for (const s of [-1, 1]) { g.add(box(30, 0.9, 0.25, 0x6f6c66, 0, 5.2, s * 3.4)); for (let i = -12; i <= 12; i += 3) g.add(box(0.2, 0.9, 0.2, 0x55524c, i, 5.2, s * 3.4)); }
+    for (const x of [-9, 0, 9]) for (const z of [-2.2, 2.2]) { const p = cyl(0.7, 0.8, 9, 0x7a7770, 10, T.plaster); p.position.set(x, -0.4, z); g.add(p); }
+    g.add(box(30, 0.06, 0.25, 0xeeeeee, 0, 4.88, 0));
+  } else if (type === 'loco' || type === 'wagon' || type === 'fuel') {
+    for (const x of [-4.2, -3, 3, 4.2]) for (const z of [-0.75, 0.75]) g.add(wheel(0.45, 0.2, x, 0.85, z));
+    g.add(box(11, 0.5, 2.6, 0x232320, 0, 1.4, 0));
+    if (type === 'loco') {
+      const body = box(8.5, 2.8, 2.9, 0x3f5a3f, -0.6, 3.05, 0, T.rust); body.material.color.setHex(0x5f7a4a); g.add(body); hot.push(body);
+      g.add(box(2.4, 3.4, 3.1, 0x4a6242, 4.3, 3.35, 0));
+      const w1 = box(0.06, 0.8, 2.4, 0x1a2228, 5.52, 4.1, 0); w1.material.metalness = 0.6; w1.material.roughness = 0.2; g.add(w1);
+      g.add(box(1.2, 0.2, 2.9, 0xc8b04a, 5.5, 2.0, 0));
+    } else if (type === 'wagon') {
+      const b = box(10.5, 3.2, 3, 0x6a4a34, 0, 3.25, 0, T.wood); b.material.color.setHex(0x8a5e40); g.add(b); hot.push(b);
+      g.add(box(10.6, 0.25, 3.1, 0x3e3a36, 0, 4.95, 0));
+    } else {
+      const tk = cyl(1.45, 1.45, 10, 0x2e2f2c, 16, T.rust); tk.rotation.z = Math.PI / 2; tk.position.y = 3.15; g.add(tk); hot.push(tk);
+      const dome = cyl(0.5, 0.5, 0.6, 0x2e2f2c, 10); dome.position.set(0, 4.7, 0); g.add(dome);
+    }
+  } else if (type === 'gun') {
+    for (const s of [-1, 1]) g.add(wheel(0.65, 0.35, -0.6, 0.65, s * 1.2));
+    const tr1 = box(4.2, 0.22, 0.22, 0x3e4a30, -2.8, 0.35, 0.6), tr2 = box(4.2, 0.22, 0.22, 0x3e4a30, -2.8, 0.35, -0.6); tr1.rotation.y = -0.15; tr2.rotation.y = 0.15; g.add(tr1, tr2);
+    g.add(box(1.4, 1.2, 2.1, 0xffffff, -0.3, 1.25, 0, T.camo));
+    const br = cyl(0.13, 0.18, 5.2, 0x2b2d27, 10); br.rotation.z = Math.PI / 2 - 0.35; br.position.set(2.1, 2.2, 0); g.add(br); hot.push(br); g.userData.barrel = br;
+    for (let i = 0; i < 4; i++) g.add(box(0.7, 0.5, 0.5, 0xb0956a, -1.8, 0.25, 1.8 + i * 0.6, T.wood));
+  } else if (type === 'heli') {
+    const body = sh(new THREE.Mesh(new THREE.SphereGeometry(1.3, 14, 10), smat(0xffffff, { map: T.camo }))); body.scale.set(2.2, 1, 1); body.position.y = 0.2; g.add(body); hot.push(body);
+    const tail = cyl(0.25, 0.45, 6.5, 0x55603f, 8); tail.rotation.z = Math.PI / 2; tail.position.set(-5, 0.6, 0); g.add(tail);
+    g.add(box(0.15, 1.6, 0.9, 0x55603f, -8.1, 1.2, 0));
+    const gl = sh(new THREE.Mesh(new THREE.SphereGeometry(0.85, 10, 8), smat(0x1a2228, { roughness: 0.1, metalness: 0.7 }))); gl.scale.set(1.2, 0.8, 0.9); gl.position.set(2.2, 0.45, 0); g.add(gl);
+    for (const s of [-1, 1]) { g.add(box(2.6, 0.08, 0.08, 0x222222, 0, -1.25, s * 0.9)); g.add(box(1.8, 0.3, 0.5, 0x3c4430, 0.3, -0.2, s * 1.6)); }
+    const eng = box(1.6, 0.6, 1.0, 0x333333, -0.3, 1.25, 0); g.add(eng); hot.push(eng);
+    const rot = new THREE.Group(); rot.position.set(-0.2, 1.75, 0);
+    const blades = new THREE.Mesh(new THREE.CircleGeometry(7, 28), new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false })); blades.rotation.x = -Math.PI / 2; rot.add(blades);
+    for (let i = 0; i < 4; i++) { const b = box(7, 0.05, 0.35, 0x151515, 3.5, 0, 0); const h = new THREE.Group(); h.rotation.y = i * Math.PI / 2; h.add(b); rot.add(h); }
+    g.add(rot); g.userData.rotor = rot;
+    const tr = new THREE.Group(); tr.position.set(-8.1, 1.4, 0.5); tr.add(box(0.05, 1.8, 0.2, 0x151515, 0, 0, 0)); g.add(tr); g.userData.trotor = tr;
+    for (const s of [-1, 1]) g.add(zmark(0.5, 0.4, s * 1.32, 0.8, s > 0 ? 0 : Math.PI));
+  } else if (type === 'sam') {
+    for (const s of [-1, 1]) { g.add(box(6.8, 0.75, 0.6, 0x22231e, 0, 0.45, s * 1.35)); for (let i = 0; i < 6; i++) g.add(wheel(0.38, 0.62, -2.6 + i * 1.04, 0.42, s * 1.35)); }
+    const hull = profile([[-3.3, 0.55], [2.9, 0.55], [3.5, 1.1], [3.0, 1.7], [-3.2, 1.7]], 2.6, 0xffffff, T.camo); g.add(hull); hot.push(hull);
+    const tur = new THREE.Group(); tur.position.set(-0.5, 1.7, 0);
+    tur.add(box(2.6, 1.3, 2.2, 0xffffff, 0, 0.65, 0, T.camo));
+    for (const s of [-1, 1]) { const pod = box(2.4, 0.9, 0.7, 0x4a5536, 0.3, 1.0, s * 1.5); pod.rotation.z = 0.35; tur.add(pod); }
+    const radar = box(0.15, 1.6, 2.2, 0x6a7260, -0.8, 2.3, 0); tur.add(radar); g.userData.radar = radar;
+    g.add(tur); g.userData.turret = tur;
+    for (const s of [-1, 1]) g.add(zmark(0.6, 1.15, s * 1.31, 0.9, s > 0 ? 0 : Math.PI));
+  } else if (type === 'rebst') {
+    g.add(box(5.5, 2.4, 2.4, 0xffffff, 0, 1.6, 0, T.camo)); for (const x of [-1.8, 1.8]) for (const z of [-1.1, 1.1]) g.add(wheel(0.5, 0.35, x, 0.5, z));
+    const mast = cyl(0.18, 0.25, 9, 0x6e737a, 6); mast.position.set(-1.5, 7.3, 0); g.add(mast);
+    for (let i = 0; i < 4; i++) { const b = box(3 - i * 0.5, 0.12, 0.12, 0x8a9099, -1.5, 8.5 + i * 0.7, 0); b.rotation.y = i * 0.8; g.add(b); }
+    const gen = box(1.4, 1, 1.2, 0x333333, 2.2, 3.2, 0); g.add(gen); hot.push(gen);
   } else if (type === 'dugout' || type === 'mortar' || type === 'crates') {
     const ringG = new THREE.TorusGeometry(3.2, 0.75, 8, 22), uv = ringG.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 4, uv.getY(i));
     const ring = sh(new THREE.Mesh(ringG, smat(0xffffff, { map: T.bags, roughness: 1 }))); ring.rotation.x = Math.PI / 2; ring.position.y = 0.45; ring.scale.z = 0.8; g.add(ring);
@@ -338,7 +484,7 @@ class Fx {
     this.debrisG = new THREE.BoxGeometry(0.4, 0.4, 0.4); this.debrisM = new THREE.MeshLambertMaterial({ color: 0x2a2620 });
   }
   sprite(tex, pos, o){
-    if (this.list.length > 320) { const old = this.list.shift(); this.scene.remove(old.s); old.s.material.dispose(); }
+    if (this.list.length > 320) { const old = this.list.shift(); this.scene.remove(old.s || old.mesh); if (old.s) old.s.material.dispose(); }
     const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, blending: o.add ? THREE.AdditiveBlending : THREE.NormalBlending, opacity: o.op == null ? 1 : o.op, color: o.color || 0xffffff, fog: !o.add });
     const s = new THREE.Sprite(mat); s.position.copy(pos); s.scale.setScalar(o.size); s.material.rotation = Math.random() * 6.28;
     this.scene.add(s);
@@ -468,7 +614,10 @@ class Game {
       { bat: 0.7, expo: 0.5, reb: 0.7, wind: 0.5, time: 1.4, ammo: 2, speed: 0.8, blast: 1.2, drones: 1 },
       { bat: 1, expo: 1, reb: 1, wind: 1, time: 1, ammo: 0, speed: 1, blast: 0, drones: 0 },
       { bat: 1.25, expo: 1.6, reb: 1.2, wind: 1.45, time: 0.85, ammo: -1, speed: 1.2, blast: -0.6, drones: 0 }];
-    const k = this.k = DIFF[(settings && settings.diff != null) ? settings.diff : 1];
+    const k = this.k = Object.assign({}, DIFF[(settings && settings.diff != null) ? settings.diff : 1]);
+    const up = this.up = (settings && settings.up) || {};
+    k.bat *= Math.pow(0.88, up.bat || 0); k.reb *= Math.pow(0.85, up.ant || 0); k.blast += 0.7 * (up.boom || 0); k.ammo += up.ammo || 0; k.spd = 1 + 0.07 * (up.eng || 0);
+    this.points = 0; this.kc = null; this.missiles = []; this.cable = null;
     this.timeLimit = Math.round(m.time * k.time);
     const sc = this.scene;
     sc.fog = new THREE.FogExp2(E.fog, E.fogD);
@@ -489,7 +638,7 @@ class Game {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
       this.stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, fog: false })); sc.add(this.stars);
     }
-    this.world = new World(sc, m, E);
+    this.world = new World(sc, Object.assign(Object.create(m), { quality: this.settings.quality }), E);
     this.clouds = window.Look.clouds(sc, E, new V3(0, 0, 0), 900);
     this.snow = E.snow ? new window.Look.Snow(sc, this.settings.quality === 'high' ? 3000 : 1500) : null;
     this.fx = new Fx(sc);
@@ -497,11 +646,14 @@ class Game {
     /* цілі */
     this.targets = [];
     const addT = (d, convoy) => {
-      const v = makeVehicle(d.t); const y = this.world.height(d.x, d.z);
+      const v = makeVehicle(d.t); const y = d.t === 'bridge' ? this.world.lowH(d.x, d.z) - 1.8 : d.t === 'boat' ? this.world.waterY(d.x, d.z) + 0.1 : this.world.height(d.x, d.z);
       v.g.position.set(d.x, y, d.z); v.g.rotation.y = d.rot != null ? d.rot : hash2(d.x | 0, d.z | 0, 3) * 6.28; sc.add(v.g);
-      const t = { d, type: d.t, g: v.g, hot: v.hot, alive: true, main: !!d.main, shoots: !!d.sh, rad: d.t === 'shahed' ? 4.6 : d.t === 'hq' ? 6 : ['tank', 'bmp', 'truck', 'mlrs'].includes(d.t) ? 4.2 : 3.6, pos: v.g.position, convoy };
+      const RAD = { shahed: 4.6, hq: 6, bridge: 11, loco: 6.5, wagon: 6.5, fuel: 6.5, heli: 6.5, sam: 4.6, rebst: 4.5, gun: 3.8, boat: 4.2, tank: 4.2, bmp: 4.2, truck: 4.2, mlrs: 4.2 };
+      const TOP = { bridge: 6, loco: 5.5, wagon: 5.5, fuel: 5, heli: 3, rebst: 4, hq: 3.5 };
+      const t = { d, type: d.t, g: v.g, hot: v.hot, alive: true, main: !!d.main, shoots: !!d.sh, rad: RAD[d.t] || 3.6, top: TOP[d.t] || 3.5, y0: d.t === 'bridge' ? 2.5 : -1, hp: d.hp || 1, maxHp: d.hp || 1, pos: v.g.position, convoy };
+      if (d.t === 'gun') t.fireT = 2 + Math.random() * 4;
       // ворог-свин поруч (мультяшний маркер)
-      if (!convoy) {
+      if (!convoy && !['bridge', 'boat'].includes(d.t)) {
         const pigs = ['img/orc1.webp', 'img/orc2.webp', 'img/pig-smug.webp', 'img/pig-mad.webp'];
         const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: imgTex(pigs[this.targets.length % pigs.length]), transparent: true }));
         s.scale.setScalar(2.6); s.position.set(d.x + 4.5, y + 1.4, d.z + 2); sc.add(s); t.pig = s;
@@ -513,9 +665,9 @@ class Game {
     if (m.convoy) {
       const P = m.convoy.path, segs = []; let total = 0;
       for (let i = 0; i < P.length - 1; i++) { const l = Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); segs.push({ a: P[i], b: P[i + 1], l, s: total }); total += l; }
-      this.convoy = { segs, total, escaped: 0 };
+      this.convoy = { segs, total, escaped: 0, water: !!m.convoy.water, rail: !!m.convoy.rail };
       const sp = m.convoy.speed * k.speed;
-      m.convoy.types.forEach((ty, i) => { const t = addT({ t: ty, x: P[0][0], z: P[0][1] }, true); t.route = this.convoy; t.dist = -i * m.convoy.gap - m.convoy.delay * sp; t.speed = sp; t.shoots = ty !== 'truck'; });
+      m.convoy.types.forEach((ty, i) => { const t = addT({ t: ty, x: P[0][0], z: P[0][1] }, true); t.route = this.convoy; t.dist = -i * m.convoy.gap - m.convoy.delay * sp; t.speed = sp; t.shoots = !['truck', 'loco', 'wagon', 'fuel'].includes(ty); });
     }
     /* Шахеди: летять своїми маршрутами */
     if (m.flyers) {
@@ -523,8 +675,8 @@ class Game {
       m.flyers.list.forEach(f => {
         const P = f.path, segs = []; let total = 0;
         for (let i = 0; i < P.length - 1; i++) { const l = Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); segs.push({ a: P[i], b: P[i + 1], l, s: total }); total += l; }
-        const t = addT({ t: 'shahed', x: P[0][0], z: P[0][1] }, true);
-        t.route = { segs, total }; t.fly = true; t.speed = m.flyers.speed * k.speed; t.dist = -(f.delay || 0) * t.speed;
+        const t = addT({ t: f.t || m.flyers.t || 'shahed', x: P[0][0], z: P[0][1] }, true);
+        t.route = { segs, total }; t.fly = true; t.speed = (f.speed || m.flyers.speed) * k.speed; t.dist = -(f.delay || 0) * t.speed;
       });
     }
     /* кільця */
@@ -540,16 +692,22 @@ class Game {
     });
     this.ringIdx = 0;
     /* РЕБ */
-    this.reb = (m.reb || []).map(([x, z, R]) => {
+    const mkReb = (x, z, R, bare) => {
       const y = this.world.height(x, z), gr = new THREE.Group(); gr.position.set(x, y, z);
       const dome = new THREE.Mesh(new THREE.SphereGeometry(R, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xb05cff, transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false, fog: false }));
       const wire = new THREE.Mesh(new THREE.SphereGeometry(R * 1.002, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xd08cff, wireframe: true, transparent: true, opacity: 0.18, depthWrite: false, fog: false }));
-      const mast = cyl(0.25, 0.35, 14, 0x555a60, 6); mast.position.y = 7;
-      gr.add(dome, wire, mast);
-      for (let i = 0; i < 3; i++) { const b = box(3.2 - i * 0.7, 0.15, 0.15, 0x777c84, 0, 10 + i * 1.5, 0); b.rotation.y = i; gr.add(b); }
-      gr.add(box(2.4, 1.6, 2, ENEMY, 2, 0.8, 0));
+      gr.add(dome, wire);
+      if (!bare) {
+        const mast = cyl(0.25, 0.35, 14, 0x555a60, 6); mast.position.y = 7; gr.add(mast);
+        for (let i = 0; i < 3; i++) { const b = box(3.2 - i * 0.7, 0.15, 0.15, 0x777c84, 0, 10 + i * 1.5, 0); b.rotation.y = i; gr.add(b); }
+        gr.add(box(2.4, 1.6, 2, 0xffffff, 2, 0.8, 0, window.Look.tex.camo));
+      }
       sc.add(gr); return { x, z, R, gr, wire };
-    });
+    };
+    this.reb = (m.reb || []).map(([x, z, R]) => mkReb(x, z, R));
+    this.targets.forEach(t => { if (t.d.reb) { t.rebZone = mkReb(t.d.x, t.d.z, t.d.reb, true); this.reb.push(t.rebZone); } });
+    /* оптоволокно: кабель від старту до дрона */
+    if (m.fiber) { this.cable = new THREE.Line(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 16 }, () => new V3())), new THREE.LineBasicMaterial({ color: 0xd8e4ff, transparent: true, opacity: 0.7 })); this.cable.frustumCulled = false; sc.add(this.cable); }
 
     /* дрон: початковий курс — на перше кільце / головну ціль / центр цілей */
     const kind = m.drone;
@@ -568,7 +726,7 @@ class Game {
     this.bombs = []; this.wind = new V3(...(m.wind ? [m.wind[0], 0, m.wind[1]] : [0, 0, 0])).multiplyScalar(k.wind);
     this.dronesLeft = m.drones ? m.drones - 1 + k.drones : 0; this.dronesUsed = 1;
     this.t = 0; this.destroyed = 0; this.hits = 0; this.over = false; this.shake = 0; this.msgT = 0; this.tracers = [];
-    this.thermal = !!m.thermal; this.applyThermal();
+    this.nv = m.thermal ? 1 : 0; this.thermal = !!m.thermal; this.applyThermal();
     /* приціл скиду */
     this.aim = new THREE.Mesh(new THREE.RingGeometry(4.2, 5, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthTest: false, fog: false, side: THREE.DoubleSide }));
     this.aim.rotation.x = -Math.PI / 2; this.aim.renderOrder = 10; this.aim.visible = kind === 'bomber'; sc.add(this.aim);
@@ -596,12 +754,17 @@ class Game {
   pause(v){ this.paused = v; if (!v) this.last = performance.now(); if (v) this.sfx.motorSet(0, false); }
 
   toggleCam(){ if (!this.drone) return; this.camMode = (this.camMode + 1) % 2; this.ui.message(this.camMode ? 'КАМЕРА ВНИЗ' : 'КАМЕРА ВПЕРЕД', 0.8); }
-  toggleThermal(){ if (!this.m || !this.env.night) return; this.thermal = !this.thermal; this.applyThermal(); this.ui.message(this.thermal ? 'ТЕПЛОВІЗОР: УВІМК' : 'ТЕПЛОВІЗОР: ВИМК', 0.8); }
+  toggleThermal(){
+    if (!this.m || !this.env.night) return;
+    this.nv = (this.nv + 1) % 4; this.thermal = this.nv === 1 || this.nv === 2; this.applyThermal();
+    this.ui.message(['КАМЕРА: ЗВИЧАЙНА', 'ТЕПЛОВІЗОР: БІЛЕ — ГАРЯЧЕ', 'ТЕПЛОВІЗОР: ЧОРНЕ — ГАРЯЧЕ', 'ПРИЛАД НІЧНОГО БАЧЕННЯ'][this.nv], 0.9);
+  }
   applyThermal(){
-    const on = this.thermal;
-    this.canvas.style.filter = on ? 'grayscale(1) contrast(1.45) brightness(1.15)' : '';
-    if (this.hemi) this.hemi.intensity = on ? 1.6 : this.env.hemi[2];
-    if (this.scene.fog) this.scene.fog.color.setHex(on ? 0x262626 : this.env.fog);
+    const on = this.thermal, nv = this.nv || 0;
+    this.canvas.style.filter = nv === 1 ? 'grayscale(1) contrast(1.45) brightness(1.15)' : nv === 2 ? 'grayscale(1) contrast(1.45) brightness(1.15) invert(1)' : nv === 3 ? 'grayscale(1) sepia(1) hue-rotate(58deg) saturate(3.2) brightness(1.55) contrast(1.2)' : '';
+    if (this.hemi) this.hemi.intensity = on ? 1.6 : nv === 3 ? 3.2 : this.env.hemi[2];
+    this.renderer.toneMappingExposure = nv === 3 ? 3.4 : 1.08;
+    if (this.scene.fog) this.scene.fog.color.setHex(on ? 0x262626 : nv === 3 ? 0x2a3a2a : this.env.fog);
     // «температура» предметів: земля тепла, дерева холодніші, техніка — біла
     if (this.world) this.world.group.traverse(o => {
       if (!o.material || !o.material.emissive) return;
@@ -609,7 +772,7 @@ class Game {
       o.material.emissive.setHex(on ? em : 0x000000);
     });
     (this.targets || []).forEach(t => t.alive && t.hot.forEach(h => h.material.emissive.setHex(on ? 0xffffff : 0x000000)));
-    this.ui.thermal(on);
+    this.ui.thermal(nv);
   }
 
   /* ---------- скид ---------- */
@@ -641,7 +804,7 @@ class Game {
     for (const t of this.targets) {
       if (!t.alive) continue;
       const d = Math.hypot(t.pos.x - p.x, t.pos.z - p.z);
-      if (d < t.rad + (big ? 5 : 3.2 + this.k.blast) && Math.abs(p.y - t.pos.y) < 8) { this.kill(t); hit = true; }
+      if (d < t.rad + (big ? 5 + this.k.blast * 0.6 : 3.2 + this.k.blast) && p.y - t.pos.y < (t.top || 3.5) + 6 && p.y - t.pos.y > -5) { if (t.hp > 1) { t.hp--; this.damage(t); } else this.kill(t); hit = true; }
     }
     if (hit) this.hits++;
     return hit;
@@ -653,9 +816,15 @@ class Game {
       t.hot.forEach(h => h.material.emissive && h.material.emissive.setHex(0x000000));
       this.ui.kill(t);
       const left = this.need() - this.destroyedCount();
-      this.ui.message(left > 0 ? 'ШАХЕД ЗБИТО! Ще: ' + left : 'ШАХЕД ЗБИТО!', 1.4, 'good');
+      const nm = t.type === 'heli' ? 'ГЕЛІКОПТЕР ЗБИТО!' : 'ШАХЕД ЗБИТО!';
+      if (this.m.hunt) { const v = t.type === 'heli' ? 500 : 250; this.points += v; this.ui.points(v); setTimeout(() => this.running && !this.over && this.huntSpawn(), 1800); }
+      this.ui.message(this.m.hunt ? nm : left > 0 ? nm + ' Ще: ' + left : nm, 1.4, 'good');
       return;
     }
+    if (this.m.hunt) { const VAL = { tank: 300, mlrs: 400, bmp: 200, truck: 120, gun: 250, sam: 450, rebst: 250 }; const v = VAL[t.type] || 150; this.points += v; this.ui.points(v); setTimeout(() => this.running && !this.over && this.huntSpawn(), 1800); }
+    if (t.rebZone) { this.scene.remove(t.rebZone.gr); this.reb = this.reb.filter(z => z !== t.rebZone); this.ui.message('РЕБ ЗНИЩЕНО — ЗВ\'ЯЗОК ЧИСТИЙ!', 1.8, 'good'); }
+    if (t.type === 'fuel') { setTimeout(() => this.fx.explosion(t.pos.clone().add(new V3(3, 3, 0)), true), 250); setTimeout(() => this.fx.explosion(t.pos.clone().add(new V3(-3, 4, 1)), true), 600); }
+    if (t.type === 'bridge') t.g.children.forEach(c => { if (c.position.y > 3) { c.position.y -= 3; c.rotation.z += c.position.x > 0 ? -0.22 : 0.22; c.position.x *= 1.05; } });
     t.g.traverse(o => { if (o.material && o.material.color) { o.material.color.multiplyScalar(0.25); if (o.material.emissive) o.material.emissive.setHex(this.thermal ? 0x666666 : 0x110500); } });
     t.g.rotation.z = (Math.random() - 0.5) * 0.25; t.g.rotation.x = (Math.random() - 0.5) * 0.2;
     if (t.g.userData.turret && t.type === 'tank') { t.g.userData.turret.position.y += 1.2; t.g.userData.turret.rotation.z = 0.5; t.g.userData.turret.rotation.y = 0.8; }
@@ -663,9 +832,13 @@ class Game {
     if (t.pig) { t.pig.material.map = imgTex('img/pig-ko.webp'); t.fall = 0; }
     this.ui.kill(t);
     const left = this.need() - this.destroyedCount();
-    this.ui.message(left > 0 ? 'ЦІЛЬ УРАЖЕНО! Ще: ' + left : 'ЦІЛЬ УРАЖЕНО!', 1.4, 'good');
+    this.ui.message(this.m.hunt ? 'ЦІЛЬ УРАЖЕНО!' : left > 0 ? 'ЦІЛЬ УРАЖЕНО! Ще: ' + left : 'ЦІЛЬ УРАЖЕНО!', 1.4, 'good');
   }
-  need(){ return this.m.need || 0; }
+  damage(t){
+    this.fx.burn(t.pos.clone().add(new V3((Math.random() - 0.5) * 6, t.type === 'bridge' ? 4.5 : 1, 0)), 12);
+    this.ui.message((t.type === 'bridge' ? 'МІСТ ПОШКОДЖЕНО' : 'ЦІЛЬ ПОШКОДЖЕНО') + ' · ' + (t.maxHp - t.hp) + '/' + t.maxHp, 1.6, 'warn'); this.ui.kill(t);
+  }
+  need(){ return this.m.hunt ? Infinity : this.m.need || 0; }
   destroyedCount(){ return this.m.mainOnly ? this.targets.filter(t => t.main && !t.alive).length : this.destroyed; }
 
   /* ---------- кінець ---------- */
@@ -673,23 +846,26 @@ class Game {
     if (this.over) return; this.over = true;
     const D = this.drone;
     const res = { win, reason, time: Math.round(this.t * 10) / 10, battery: Math.max(0, Math.round(D.battery)), used: D.used, ammo: this.m.ammo || 0, destroyed: this.destroyed, hits: this.hits, rings: this.rings.filter(r => r.done).length, drones: this.dronesUsed, escaped: this.convoy ? this.convoy.escaped : 0 };
-    res.stars = win ? this.m.stars(res) : 0;
-    res.score = Math.round((win ? 1000 : 0) + this.destroyed * 500 + res.rings * 150 + res.battery * 10 + Math.max(0, this.timeLimit - this.t) * 8 + (this.dronesLeft || 0) * 300);
+    res.points = this.points; res.stars = win ? this.m.stars(res) : 0;
+    res.score = this.m.hunt ? this.points : Math.round((win ? 1000 : 0) + this.destroyed * 500 + res.rings * 150 + res.battery * 10 + Math.max(0, this.timeLimit - this.t) * 8 + (this.dronesLeft || 0) * 300);
     setTimeout(() => { this.running = false; this.sfx.motorStop(); this.sfx.staticStop(); this.ui.end(res); }, (delay || 1.6) * 1000);
   }
   crash(what){
     const D = this.drone; if (!D.alive) return;
     D.alive = false; this.sfx.motorStop();
-    if (this.m.mode === 'kamikaze' && this.dronesLeft > 0) {
-      this.ui.lost('ВТРАТА СИГНАЛУ', what === 'РЕБ' ? 'Сигнал заглушено РЕБом' : what === 'батарея' ? 'Сіла батарея' : 'Дрон розбито');
-      return this.afterDroneLost('');
+    const why = what === 'РЕБ' ? 'Сигнал заглушено РЕБом' : what === 'батарея' ? 'Сіла батарея' : what === 'ЗРК' ? 'Дрон збито ракетою ЗРК' : what === 'кабель' ? 'Обірвався оптоволоконний кабель' : 'Дрон розбито';
+    if (this.m.mode === 'kamikaze' && (this.dronesLeft > 0 || this.m.hunt)) {
+      this.ui.lost('ВТРАТА СИГНАЛУ', why);
+      return this.afterDroneLost(why);
     }
+    if (what === 'ЗРК' || what === 'кабель') { this.ui.lost('ВТРАТА СИГНАЛУ', why); return this.finish(false, why, 1.8); }
     this.ui.lost('ВТРАТА СИГНАЛУ', what === 'земля' ? 'Дрон врізався в землю' : what === 'дерево' ? 'Дрон зачепив дерево' : what === 'дроти' ? 'Дрон заплутався в дротах' : what === 'будинок' ? 'Дрон врізався в будинок' : what || '');
     this.finish(false, what === 'РЕБ' ? 'Сигнал заглушено РЕБом' : what === 'збито' ? 'Дрон збито ворогом' : what === 'батарея' ? 'Сіла батарея' : 'Дрон розбито: ' + what, 1.8);
   }
 
   afterDroneLost(failReason){
     if (this.over) return;
+    if (this.m.hunt && this.dronesLeft <= 0) return this.finish(this.points > 0, this.points > 0 ? '' : 'Жодної цілі не знищено', 2.2);
     if (this.destroyedCount() >= this.need()) return this.finish(true, '', 2.2);
     if (this.dronesLeft > 0) { clearTimeout(this.rsT); this.rsT = setTimeout(() => { if (!this.over && this.running) this.respawn(); }, 1700); return; }
     this.finish(false, failReason || 'Дрони закінчилися', 2.2);
@@ -701,6 +877,30 @@ class Game {
     D.yaw = m.start.yaw; D.speed = 0; D.vel.set(0, 0, 0); D.battery = m.battery; D.alive = true; D.lost = 0; D.signal = 100; D.steer = 0; D.climb = 0; D.roll = 0;
     this.lowBat = false; this.sfx.motorStart();
     this.ui.respawn(this.dronesUsed, this.dronesLeft);
+  }
+
+  startKillcam(p, yaw, cb){
+    this.kc = { p: p.clone(), t: 0, yaw, cb }; this.ui.cine(true);
+  }
+  /* Полювання: нова ціль далеко від дрона */
+  huntSpawn(){
+    const D = this.drone, W = this.world, types = ['tank', 'bmp', 'truck', 'mlrs', 'gun', 'tank', 'bmp', 'sam'];
+    for (let i = 0; i < 40; i++) {
+      const a = Math.random() * 6.28, r = 160 + Math.random() * 220, x = clamp(D.pos.x + Math.cos(a) * r, -430, 430), z = clamp(D.pos.z + Math.sin(a) * r, -430, 430);
+      if (W.collide({ x, y: W.height(x, z) + 2, z }, 3)) continue;
+      const ty = types[Math.floor(Math.random() * (this.t > 90 ? types.length : types.length - 1))];
+      const v = makeVehicle(ty); v.g.position.set(x, W.height(x, z), z); v.g.rotation.y = Math.random() * 6.28; this.scene.add(v.g);
+      const t = { d: { t: ty, x, z }, type: ty, g: v.g, hot: v.hot, alive: true, shoots: false, rad: 4.4, top: 3.5, y0: -1, hp: 1, maxHp: 1, pos: v.g.position };
+      if (this.thermal) t.hot.forEach(h => h.material.emissive.setHex(0xffffff));
+      if (ty === 'gun') t.fireT = 3;
+      this.targets.push(t); this.ui.message('НОВА ЦІЛЬ: ' + ({ tank: 'ТАНК', bmp: 'БМП', truck: 'ВАНТАЖІВКА', mlrs: '«ГРАД»', gun: 'ГАУБИЦЯ', sam: 'ЗРК' })[ty], 1.2, 'warn');
+      return;
+    }
+  }
+  launchMissile(src){
+    const m = new THREE.Group(); const b = cyl(0.12, 0.12, 2, 0xdddddd, 6); b.rotation.z = Math.PI / 2; m.add(b);
+    m.position.copy(src.pos).add(new V3(0, 3.5, 0)); this.scene.add(m);
+    this.missiles.push({ m, v: new V3(0, 30, 0), t: 0 }); this.sfx.noise(0.8, 1200, 0.5, 1); this.ui.message('⚠ ПУСК РАКЕТИ! ВНИЗ, ДО ЗЕМЛІ!', 1.6, 'bad');
   }
 
   /* ---------- головний цикл ---------- */
@@ -728,6 +928,18 @@ class Game {
   }
   update(dt){
     const D = this.drone, W = this.world, m = this.m;
+    W.tick(dt);
+    if (this.kc) {
+      const K = this.kc; K.t += dt;
+      this.fx.update(dt * 0.4, W);
+      const a = K.yaw + Math.PI * 0.8 + K.t * 0.45, r = 20 + K.t * 4;
+      this.camera.position.set(K.p.x + Math.cos(a) * r, K.p.y + 7 + K.t * 2.5, K.p.z - Math.sin(a) * r);
+      this.camera.lookAt(K.p.x, K.p.y + 2, K.p.z);
+      if (Math.abs(this.camera.fov - 55) > 0.1) { this.camera.fov = 55; this.camera.updateProjectionMatrix(); }
+      this.sky.position.copy(this.camera.position);
+      if (K.t > 2.3) { this.kc = null; this.ui.cine(false); this.camera.fov = this.baseFov; this.camera.updateProjectionMatrix(); K.cb(); }
+      return;
+    }
     if (!this.over) this.t += dt;
     let inp = this.readInput();
     const S = this.settings.sens;
@@ -741,6 +953,15 @@ class Game {
       z.wire.rotation.y += dt * 0.15;
     }
     reb = clamp(reb * this.k.reb, 0, 1);
+    if (m.fiber) {
+      reb = 0; D.cable = m.fiber - Math.hypot(D.pos.x - m.start.x, D.pos.z - m.start.z);
+      if (D.alive && !this.over && D.cable <= 0) this.crash('кабель');
+      if (this.cable) {
+        const p = this.cable.geometry.attributes.position, sx = m.start.x, sz = m.start.z, sy = W.height(sx, sz) + 1;
+        for (let i = 0; i < 16; i++) { const k = i / 15, x = lerp(sx, D.pos.x, k), z = lerp(sz, D.pos.z, k); p.setXYZ(i, x, Math.max(W.height(x, z) + 0.3, lerp(sy, D.pos.y - 0.3, k) - Math.sin(Math.PI * k) * 6), z); }
+        p.needsUpdate = true;
+      }
+    }
     D.signal = lerp(D.signal, 100 * (1 - reb), dt * 4);
     if (D.alive && !this.over) {
       if (D.signal < 8) { D.lost += dt; if (D.lost > 2.2) { this.crash('РЕБ'); } } else D.lost = Math.max(0, D.lost - dt);
@@ -754,7 +975,7 @@ class Game {
         D.steer = lerp(D.steer, inp.x, dt * (reb > 0.1 ? 3 : 7));
         D.climb = lerp(D.climb, inp.y * inv, dt * 6);
         D.yaw -= D.steer * 1.75 * S * dt;
-        const target = (inp.boost && D.battery > 3 ? 40 : 24);
+        const target = (inp.boost && D.battery > 3 ? 40 : 24) * this.k.spd;
         D.speed = lerp(D.speed, target, dt * 1.6);
         const pitch = D.climb * 0.55;
         D.vel.set(Math.cos(D.yaw) * Math.cos(pitch), Math.sin(pitch), -Math.sin(D.yaw) * Math.cos(pitch)).multiplyScalar(D.speed);
@@ -765,7 +986,7 @@ class Game {
         D.steer = lerp(D.steer, inp.x, dt * 6);
         D.yaw -= D.steer * 1.2 * S * dt;
         const fwd = new V3(Math.cos(D.yaw), 0, -Math.sin(D.yaw));
-        const vmax = inp.boost ? 19 : 13;
+        const vmax = (inp.boost ? 19 : 13) * this.k.spd;
         const tv = fwd.multiplyScalar(inp.y * vmax);
         D.vel.x = lerp(D.vel.x, tv.x, dt * 1.8); D.vel.z = lerp(D.vel.z, tv.z, dt * 1.8);
         D.vel.y = lerp(D.vel.y, inp.up * 7, dt * 3);
@@ -791,12 +1012,16 @@ class Game {
         for (const t of this.targets) {
           if (!t.alive) continue;
           const d = Math.hypot(D.pos.x - t.pos.x, D.pos.z - t.pos.z), dy = D.pos.y - t.pos.y;
-          if (t.fly ? (t.g.visible && D.pos.distanceTo(t.pos) < t.rad) : (d < t.rad && dy < 4.5 && dy > -1)) {
+          if (t.fly ? (t.g.visible && D.pos.distanceTo(t.pos) < t.rad) : (d < t.rad && dy < t.top + 1 && dy > t.y0)) {
             if (m.mode === 'kamikaze') {
               D.alive = false; this.sfx.motorStop();
-              this.explodeAt(t.fly ? t.pos.clone() : t.pos.clone().setY(t.pos.y + 1), true);
-              this.ui.lost('ЦІЛЬ УРАЖЕНО', this.dronesLeft > 0 && this.destroyedCount() < this.need() ? 'Готуємо наступний дрон…' : 'Сигнал зник у момент удару');
-              this.afterDroneLost(m.mainOnly ? 'Уражено не ту ціль — «Град» цілий' : 'Дрони закінчилися — не всі цілі знищено');
+              const hp = t.fly ? t.pos.clone() : t.pos.clone().setY(Math.max(t.pos.y + 1, Math.min(D.pos.y, t.pos.y + t.top)));
+              this.explodeAt(hp, true);
+              const after = () => {
+                this.ui.lost('ЦІЛЬ УРАЖЕНО', (this.dronesLeft > 0 || m.hunt) && this.destroyedCount() < this.need() ? 'Готуємо наступний дрон…' : 'Сигнал зник у момент удару');
+                this.afterDroneLost(m.mainOnly ? 'Уражено не ту ціль — «Град» цілий' : 'Дрони закінчилися — не всі цілі знищено');
+              };
+              if (this.settings.killcam !== false) this.startKillcam(hp, D.yaw, after); else after();
               return;
             } else { this.crash('ворожа техніка'); break; }
           }
@@ -840,7 +1065,7 @@ class Game {
         const d = clamp(t.dist, 0, R.total);
         const s = R.segs.find(s => d <= s.s + s.l) || R.segs[R.segs.length - 1];
         const k = (d - s.s) / s.l, x = lerp(s.a[0], s.b[0], k), z = lerp(s.a[1], s.b[1], k);
-        const y = t.fly ? W.height(x, z) + lerp(s.a[2] || 60, s.b[2] || 60, k) : W.height(x, z);
+        const y = t.fly ? W.height(x, z) + lerp(s.a[2] || 60, s.b[2] || 60, k) : R.water ? W.waterY(x, z) + 0.1 + Math.sin(this.t * 2 + t.dist) * 0.08 : R.rail ? W.height(x, z) + 0.3 : W.height(x, z);
         t.pos.set(x, y, z); t.g.rotation.y = -Math.atan2(s.b[1] - s.a[1], s.b[0] - s.a[0]);
         if (t.fly) t.g.rotation.z = Math.sin(this.t * 2 + t.dist * 0.01) * 0.05;
         t.g.visible = t.dist > 0;
@@ -860,7 +1085,7 @@ class Game {
       b.mesh.position.addScaledVector(b.v, dt); b.mesh.rotation.z = Math.atan2(b.v.x, -b.v.y) * 0.3;
       const p = b.mesh.position;
       let boom = p.y <= W.height(p.x, p.z);
-      for (const t of this.targets) if (t.alive && Math.hypot(p.x - t.pos.x, p.z - t.pos.z) < t.rad && p.y < t.pos.y + 3.5) boom = true;
+      for (const t of this.targets) if (t.alive && Math.hypot(p.x - t.pos.x, p.z - t.pos.z) < t.rad && p.y < t.pos.y + (t.top || 3.5) && p.y > t.pos.y + (t.y0 > 0 ? t.y0 : -3)) boom = true;
       if (boom || b.t > 15) {
         this.scene.remove(b.mesh); this.bombs.splice(i, 1);
         const hit = this.explodeAt(p.clone(), false);
@@ -893,7 +1118,50 @@ class Game {
       this.rings.forEach((rr, i) => { if (!rr.done) { rr.mesh.material.opacity = i === this.ringIdx ? 0.95 : 0.3; rr.mesh.scale.setScalar(i === this.ringIdx ? 1 + Math.sin(this.t * 6) * 0.04 : 1); } });
     }
 
-    if (!this.over && this.t > this.timeLimit) this.finish(false, 'Час вийшов', 0.5);
+    /* ЗРК: захоплення і ракети */
+    let lockMax = 0;
+    for (const t of this.targets) {
+      if (!t.alive) continue;
+      if (t.g.userData.rotor) { t.g.userData.rotor.rotation.y += dt * 25; t.g.userData.trotor.rotation.z += dt * 40; }
+      if (t.g.userData.prop) t.g.userData.prop.rotation.x += dt * 50;
+      if (t.type === 'gun') {
+        t.fireT -= dt;
+        if (t.fireT <= 0) {
+          t.fireT = 5 + Math.random() * 4;
+          const a = -t.g.rotation.y, tip = t.pos.clone().add(new V3(Math.cos(a) * 4.6, 3.5, Math.sin(a) * 4.6));
+          this.fx.sprite(TEX.fire, tip, { size: 4, life: 0.18, add: true, grow: 6 });
+          for (let i = 0; i < 6; i++) this.fx.sprite(TEX.smoke, tip.clone(), { size: 2, v: new V3(Math.cos(a) * 6 + (Math.random() - 0.5) * 2, 2 + Math.random() * 2, Math.sin(a) * 6), life: 2.5, grow: 3, op: 0.7, drag: 1, color: 0x888888 });
+          this.sfx.boom(t.pos.distanceTo(D.pos) * 2.2 + 60);
+          if (t.g.userData.barrel) { t.g.userData.barrel.position.x -= 0.5; setTimeout(() => t.g.userData.barrel && (t.g.userData.barrel.position.x += 0.5), 250); }
+        }
+      }
+      if (t.type === 'sam') {
+        if (t.g.userData.radar) t.g.userData.radar.rotation.y += dt * 5;
+        const seen = D.alive && !this.over && t.pos.distanceTo(D.pos) < 230 && agl > 9;
+        t.lock = clamp((t.lock || 0) + (seen ? dt : -dt * 1.5), 0, 3); t.cool = (t.cool || 0) - dt;
+        if (seen && t.g.userData.turret) t.g.userData.turret.rotation.y = -Math.atan2(D.pos.z - t.pos.z, D.pos.x - t.pos.x) - t.g.rotation.y;
+        if (t.lock >= 2.2 && t.cool <= 0 && !this.missiles.length) { this.launchMissile(t); t.cool = 7; }
+        lockMax = Math.max(lockMax, t.lock / 2.2);
+      }
+    }
+    for (let i = this.missiles.length - 1; i >= 0; i--) {
+      const M = this.missiles[i]; M.t += dt;
+      const masked = agl < 8 || !D.alive;
+      if (!masked && M.t > 0.4) { const want = D.pos.clone().sub(M.m.position).normalize().multiplyScalar(62); M.v.lerp(want, Math.min(1, dt * 2.2)); }
+      M.m.position.addScaledVector(M.v, dt); M.m.lookAt(M.m.position.clone().add(M.v)); M.m.rotateY(Math.PI / 2);
+      if (Math.random() < 0.8) this.fx.sprite(TEX.smoke, M.m.position.clone(), { size: 1.4, life: 1.6, grow: 2, op: 0.7, color: 0xcccccc });
+      this.fx.sprite(TEX.fire, M.m.position.clone(), { size: 1.1, life: 0.06, add: true });
+      const hitD = D.alive && M.m.position.distanceTo(D.pos) < 4;
+      if (hitD || M.t > 8 || M.m.position.y < W.height(M.m.position.x, M.m.position.z)) {
+        this.fx.explosion(M.m.position.clone(), false); this.sfx.boom(M.m.position.distanceTo(D.pos));
+        this.scene.remove(M.m); this.missiles.splice(i, 1);
+        if (hitD) this.crash('ЗРК');
+      }
+    }
+    if (lockMax > 0 && D.alive) { this.lockBeep = (this.lockBeep || 0) - dt; if (this.lockBeep <= 0) { this.sfx.beep(900 + lockMax * 600, 0.05, 'square', 0.08); this.lockBeep = 0.45 - lockMax * 0.33; } }
+    this.ui.sam(D.alive ? lockMax : 0, this.missiles.length > 0);
+
+    if (!this.over && this.t > this.timeLimit) { if (m.hunt) this.finish(this.points > 0, 'Час вийшов', 0.5); else this.finish(false, 'Час вийшов', 0.5); }
 
     /* свині падають */
     for (const t of this.targets) if (t.pig && t.fall != null && t.fall < 1) { t.fall += dt * 2; t.pig.material.rotation = -t.fall * 1.4; t.pig.position.y -= dt * 0.8; }

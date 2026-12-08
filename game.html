@@ -148,6 +148,20 @@ canvas#c2{position:fixed;inset:0;width:100vw;height:100vh;display:block;touch-ac
 @media (max-width:640px){.dchip{font-size:.78rem;padding:5px 8px}.dtime{display:none}.dgrid{grid-template-columns:repeat(2,1fr)}.dtw small{display:none}}
 @media (max-height:500px){#dpanel{padding:8px;max-height:62vh}.dgrid{grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px}.dtw{padding:7px}.dtw .ic{font-size:1.2rem}.dtw small{display:none}.dph{margin-bottom:4px}#dmsg{font-size:16px;top:18%}.dchip{font-size:.78rem;padding:4px 8px}}
 
+/* нове: ЗРК, очки, кінокамера, ангар */
+#samTxt{position:absolute;left:50%;top:38%;transform:translateX(-50%);font-size:clamp(15px,2.8vw,24px);animation:blink .5s steps(2) infinite}
+#ptsPop{position:absolute;left:50%;top:18%;transform:translateX(-50%);font-size:clamp(18px,3.4vw,28px);opacity:0;transition:opacity .4s,transform .8s}
+#ptsPop.on{opacity:1;transform:translate(-50%,-14px)}
+#cineBars{position:absolute;inset:0;display:none}
+#cineBars i{position:absolute;left:0;right:0;height:11%;background:#000}
+#cineBars i:first-child{top:0}#cineBars i:last-child{bottom:0}
+#cineBars span{position:absolute;left:20px;top:13%;color:#ff5b4a;font-size:14px;letter-spacing:.2em}
+#hud.cine #cineBars{display:block}
+#hud.cine .osd:not(#ptsPop),#hud.cine #markers,#hud.cine #cross,#hud.cine #horizon,#hud.cine #wind{visibility:hidden}
+.up{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.07)}
+.up .ui{font-size:1.6rem}.up .ut{flex:1}.up .ut b{display:block}.up .ut small{color:var(--muted);font-size:.78rem}
+.dots{display:flex;gap:4px;margin-top:4px}.dots i{width:16px;height:6px;border-radius:3px;background:rgba(255,255,255,.18)}.dots i.on{background:var(--accent)}
+
 /* модальні вікна */
 .modal{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.72);backdrop-filter:blur(6px);display:grid;place-items:center;padding:16px;overflow:auto}
 .sheet{width:min(520px,100%);max-height:calc(100vh - 32px);overflow:auto;background:linear-gradient(170deg,#243019,#111809);border:1px solid rgba(201,178,124,.35);border-radius:22px;padding:20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
@@ -221,6 +235,9 @@ input.in:focus{border-color:var(--accent)}
   <div id="wind" class="osd" hidden><b>↑</b><span id="windTxt"></span></div>
   <div id="msg" class="osd"></div>
   <div id="dangerTxt" class="osd" hidden>⚠ ВАС ОБСТРІЛЮЮТЬ — ВИЩЕ!</div>
+  <div id="samTxt" class="osd bad" hidden></div>
+  <div id="ptsPop" class="osd good"></div>
+  <div id="cineBars"><i></i><i></i><span>● ПОВТОР УДАРУ</span></div>
   <div id="thermal" class="osd" hidden>▣ ТЕПЛОВІЗОР · WHITE HOT</div>
 </div>
 <div id="ctl" hidden>
@@ -256,6 +273,7 @@ input.in:focus{border-color:var(--accent)}
     <span class="chip" id="onlineChip" hidden>👥 <span id="onlineN">0</span> у грі</span>
     <span class="grow"></span>
     <button class="ic" id="rateBtn" title="Рейтинг">🏆</button>
+    <button class="ic" id="hangBtn" title="Ангар">🛠</button>
     <button class="ic" id="setBtn" title="Налаштування">⚙️</button>
   </div>
   <div class="hero">
@@ -264,15 +282,15 @@ input.in:focus{border-color:var(--accent)}
     <div class="logo-sub">ОПЕРАЦІЯ</div>
     <div class="tag">Продовження «Пригод носоріжок» · до виходу другої частини</div>
     <div class="modes">
-      <button class="mode" id="modeSky"><b>НЕБО</b><small>FPV, скиди, перехоплення Шахедів · 15 місій</small><span class="stars" id="skyStars">★ 0 / 45</span><img src="img/drone.webp" alt=""></button>
-      <button class="mode" id="modeLand"><span class="soon">НОВЕ</span><b>РУБІЖ</b><small>Оборона позицій · 8 місій</small><span class="stars" id="landStars">★ 0 / 24</span><img src="img/boss-0.webp" alt=""></button>
+      <button class="mode" id="modeSky"><b>НЕБО</b><small>FPV, скиди, перехоплення, ешелони, ЗРК · 25 місій</small><span class="stars" id="skyStars">★ 0 / 75</span><img src="img/drone.webp" alt=""></button>
+      <button class="mode" id="modeHunt"><span class="soon">НОВЕ</span><b>ПОЛЮВАННЯ</b><small>Нескінченний режим · рейтинг очок</small><span class="stars" id="huntBest">Рекорд: 0</span><img src="img/pig-smug.webp" alt=""></button>
     </div>
   </div>
   <div class="foot">4 ОВМБр за підтримки відділу ППП та ЦВС · Слава Україні!</div>
 </section>
 
 <section id="missions" class="screen" hidden>
-  <div class="bar"><button class="ic" id="mBack">←</button><span class="grow"></span><span class="chip">★ <span id="mStars">0</span></span></div>
+  <div class="bar"><button class="ic" id="mBack">←</button><span class="grow"></span><button class="chip" id="mHang">🛠 Ангар · 🎖 <span id="mBB">0</span></button><span class="chip">★ <span id="mStars">0</span></span></div>
   <div class="wrap"><h2 class="title" id="mTitle">Небо · місії</h2><div class="tabs" id="diffTabs" style="max-width:520px"></div><p class="muted" id="diffNote" style="margin:8px 0 14px"></p><div class="mlist" id="mlist"></div></div>
 </section>
 
@@ -321,8 +339,17 @@ input.in:focus{border-color:var(--accent)}
   <div class="set">Висока якість графіки <button class="tog" id="sQ"></button></div>
   <div class="set">Звук <button class="tog" id="sSnd"></button></div>
   <div class="set">Музика в меню <button class="tog" id="sMus"></button></div>
+  <div class="set">Кінокамера в момент удару <button class="tog" id="sKc"></button></div>
   <p class="muted" id="sCode"></p>
   <button class="btn primary" id="sClose">Готово</button>
+</div></div>
+
+<div class="modal" id="hangM" hidden><div class="sheet">
+  <h2>🛠 Ангар</h2>
+  <p class="muted">Бойові бали 🎖 дають за перемоги, нові зірки й очки в «Полюванні». Прокачка діє на всіх рівнях складності.</p>
+  <div class="chip" style="align-self:flex-start">🎖 <b id="hBB">0</b></div>
+  <div class="list" id="hList"></div>
+  <button class="btn primary" id="hClose">Готово</button>
 </div></div>
 
 <div class="modal" id="rateM" hidden><div class="sheet">
@@ -343,8 +370,6 @@ input.in:focus{border-color:var(--accent)}
 <script src="js/missions.js"></script>
 <script src="js/look.js"></script>
 <script src="js/fpv.js"></script>
-<script src="js/rubizh-missions.js"></script>
-<script src="js/rubizh.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

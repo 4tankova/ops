@@ -15,7 +15,8 @@ if (!touch) document.body.classList.add('kbd');
 
 /* ---------- збережений прогрес ---------- */
 let P = (() => { try { return JSON.parse(localStorage.getItem(SKEY)) || {}; } catch (e) { return {}; } })();
-P.stars = P.stars || {}; P.best = P.best || {}; P.set = Object.assign({ sens: 1, invert: false, quality: touch ? 'low' : 'high', sound: true, music: true, diff: 1 }, P.set || {});
+P.stars = P.stars || {}; P.best = P.best || {}; P.set = Object.assign({ sens: 1, invert: false, quality: touch ? 'low' : 'high', sound: true, music: true, diff: 1, killcam: true }, P.set || {});
+P.bb = P.bb || 0; P.up = Object.assign({ bat: 0, eng: 0, boom: 0, ant: 0, ammo: 0 }, P.up || {}); P.hunt = P.hunt || {};
 const saveP = () => { try { localStorage.setItem(SKEY, JSON.stringify(P)); } catch (e) {} };
 const starsOf = (m, d) => P.stars[LID(m, d)] || 0;
 const maxStars = m => Math.max(starsOf(m, 0), starsOf(m, 1), starsOf(m, 2));
@@ -54,10 +55,10 @@ const UI = {
     if (b) {
       cb.append(mk('▲ ВИЩЕ', '', () => g.input.up = 1, () => g.input.up = 0), mk('📷', '', () => g.toggleCam()));
       cb.append(mk('▼ НИЖЧЕ', '', () => g.input.up = -1, () => g.input.up = 0), mk('💣 СКИД', 'big', () => g.dropPressed()));
-      if (g.env.night) cb.append(mk('ТПВ', 'on', () => g.toggleThermal()), mk('⏩', '', () => g.input.boost = true, () => g.input.boost = false));
+      if (g.env.night) cb.append(mk('ТПВ', 'on nvb', () => g.toggleThermal()), mk('⏩', '', () => g.input.boost = true, () => g.input.boost = false));
       else cb.append(el('span'), mk('⏩ ШВИДШЕ', '', () => g.input.boost = true, () => g.input.boost = false));
     } else {
-      cb.append(mk('📷', '', () => g.toggleCam()), el('span'));
+      cb.append(mk('📷', '', () => g.toggleCam()), g.env.night ? mk('ТПВ', 'on nvb', () => g.toggleThermal()) : el('span'));
       cb.append(el('span'), mk('🚀 БУСТ', 'big', () => g.input.boost = true, () => g.input.boost = false));
     }
     this.markers = new Map(); $('markers').textContent = '';
@@ -66,9 +67,12 @@ const UI = {
     rotateHint();
   },
   message(t, dur, cls){ const m = $('msg'); m.textContent = t; m.className = 'osd ' + (cls || ''); m.style.opacity = t ? 1 : 0; clearTimeout(this.mt); if (dur) this.mt = setTimeout(() => m.style.opacity = 0, dur * 1000); },
-  thermal(on){ $('thermal').hidden = !on; document.querySelectorAll('.cb.on,.cb').forEach(b => { if (b.textContent === 'ТПВ') b.classList.toggle('on', on); }); },
+  thermal(nv){ $('thermal').hidden = !nv; $('thermal').textContent = ['', '▣ ТЕПЛОВІЗОР · WHITE HOT', '▣ ТЕПЛОВІЗОР · BLACK HOT', '◉ НІЧНЕ БАЧЕННЯ'][nv || 0]; document.querySelectorAll('.nvb').forEach(b => { b.classList.toggle('on', !!nv); b.textContent = ['ВИМК', 'ТПВ', 'ТПВ-Ч', 'ПНБ'][nv || 0]; }); },
+  points(v){ const e = $('ptsPop'); e.textContent = '+' + v + ' ОЧОК'; e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); clearTimeout(this.pt); this.pt = setTimeout(() => e.classList.remove('on'), 1300); this.osdT = 0; },
+  cine(on){ $('hud').classList.toggle('cine', on); if (on) $('lost').hidden = true; },
+  sam(lock, missile){ const e = $('samTxt'); e.hidden = !(lock > 0.05 || missile); e.textContent = missile ? '⚠ РАКЕТА! ВНИЗ, ДО ЗЕМЛІ!' : lock >= 1 ? '⚠ ЗАХОПЛЕННЯ ЦІЛІ!' : '⚠ ОПРОМІНЕННЯ РЛС ' + Math.round(lock * 100) + '%'; },
   ammo(){ const D = game.drone; if (D.kind === 'bomber') $('ammoTxt').textContent = '💣 ' + D.ammo + '/' + (game.m.ammo || 0); },
-  kill(){ this.osdT = 1; },
+  kill(){ this.osdT = 0; },
   respawn(used, left){ $('lost').hidden = true; $('ammoTxt').textContent = '🛩 ДРОНІВ: ' + (left + 1); this.message('ДРОН №' + used + ' У ПОВІТРІ', 1.6, 'good'); },
   danger(v){ $('danger').style.boxShadow = v > 0.02 ? 'inset 0 0 ' + Math.round(40 + v * 120) + 'px ' + Math.round(v * 40) + 'px rgba(255,40,30,' + (0.25 + v * 0.5).toFixed(2) + ')' : 'none'; $('dangerTxt').hidden = v < 0.05; },
   lost(t, s){ $('lostT').textContent = t; $('lostS').textContent = s || ''; $('lost').hidden = false; noiseLoop($('lost').querySelector('canvas'), () => !$('lost').hidden, 1); },
@@ -91,8 +95,10 @@ const UI = {
     $('altTxt').textContent = 'ВИС ' + Math.round(o.agl) + 'м';
     $('spdTxt').textContent = 'ШВ ' + Math.round(D.vel.length() * 3.6) + 'км/г';
     let goal = '';
+    if (g.m.fiber) $('ammoTxt').textContent = '🧵 КАБЕЛЬ ' + Math.max(0, Math.round(D.cable || g.m.fiber)) + 'м · 🛩 ' + (g.dronesLeft + 1);
     if (g.m.mode === 'rings') goal = 'КІЛЬЦЯ ' + g.ringIdx + '/' + g.rings.length;
-    else if (g.m.mainOnly) goal = 'ЦІЛЬ: «ГРАД» ' + Math.round(distTo(g.targets.find(t => t.main))) + 'м';
+    else if (g.m.mainOnly) { const mt = g.targets.find(t => t.main); goal = 'ЦІЛЬ: ' + (mt.type === 'bridge' ? 'МІСТ ' + (mt.maxHp - mt.hp) + '/' + mt.maxHp : mt.type === 'hq' ? 'КП' : '«ГРАД»') + ' ' + Math.round(distTo(mt)) + 'м'; }
+    else if (g.m.hunt) goal = 'ОЧКИ ' + g.points + '  ·  ЗНИЩЕНО ' + g.destroyed;
     else if (g.m.flyers) goal = 'ШАХЕДИ ' + g.destroyedCount() + '/' + g.need() + '  ·  ПРОРВАЛОСЬ ' + g.convoy.escaped;
     else goal = 'ЦІЛІ ' + g.destroyedCount() + '/' + g.need() + (g.convoy ? '  ·  ВТЕКЛО ' + g.convoy.escaped : '');
     $('goalTxt').textContent = goal;
@@ -101,7 +107,7 @@ const UI = {
   markersUpdate(){
     const g = game, list = [];
     if (g.m.mode === 'rings') { const r = g.rings[g.ringIdx]; if (r) list.push({ key: 'r', p: r.pos, cls: 'ring', txt: '' }); }
-    else g.targets.forEach((t, i) => { if (t.alive && (!t.convoy || t.g.visible)) list.push({ key: 't' + i, p: t.pos.clone().setY(t.pos.y + (t.fly ? 1 : 3)), cls: t.main ? 'main' : '', txt: t.main ? 'ГРАД' : t.fly ? 'ШАХЕД' : t.type === 'hq' ? 'ШТАБ' : '' }); });
+    else g.targets.forEach((t, i) => { if (t.alive && (!t.convoy || t.g.visible)) list.push({ key: 't' + i, p: t.pos.clone().setY(t.pos.y + (t.fly ? 1 : 3)), cls: t.main ? 'main' : '', txt: ({ bridge: 'МІСТ', hq: 'ШТАБ', sam: 'ЗРК', rebst: 'РЕБ', gun: 'ГАУБИЦЯ', heli: 'ГЕЛІК', shahed: 'ШАХЕД', loco: 'ЛОКОМОТИВ', fuel: 'ЦИСТЕРНА', mlrs: t.main ? 'ГРАД' : '' })[t.type] || '' }); });
     const seen = new Set(), W = innerWidth, H = innerHeight;
     for (const it of list) {
       seen.add(it.key);
@@ -153,9 +159,10 @@ setInterval(() => { $('rotate').hidden = true; }, 6000);
 function drawMenu(){
   $('meNick').textContent = Acc.me && Acc.me.nick ? Acc.me.nick : 'Обрати позивний';
   $('skyStars').textContent = inMode('sky', () => '★ ' + totalStars() + ' / ' + MAXS());
-  $('landStars').textContent = inMode('land', () => '★ ' + totalStars() + ' / ' + MAXS());
+  $('huntBest').textContent = 'Рекорд: ' + (P.hunt[P.set.diff] || 0) + ' очок';
 }
 function drawMissions(){
+  drawMissionsBB();
   $('mStars').textContent = totalStars() + ' / ' + MAXS();
   $('mTitle').textContent = MODE === 'sky' ? 'Небо · місії' : 'Рубіж · місії';
   const DT = $('diffTabs'); DT.textContent = '';
@@ -166,7 +173,9 @@ function drawMissions(){
   LIST().forEach(m => {
     const open = unlocked(m), c = el('button', 'mcard' + (open ? '' : ' locked'));
     c.appendChild(el('div', 'num', m.n));
-    const tags = el('div'); tags.appendChild(el('span', 'env', envName[m.env])); tags.appendChild(el('span', 'env', MODE === 'land' ? m.waves.length + ' ХВИЛЬ' + (m.paths.length > 1 ? ' · 2 ДОРОГИ' : '') : m.flyers ? 'ПЕРЕХОПЛЕННЯ' : m.drone === 'fpv' ? 'FPV' : 'СКИД'));
+    const tags = el('div'); tags.appendChild(el('span', 'env', envName[m.env])); tags.appendChild(el('span', 'env', m.flyers ? 'ПЕРЕХОПЛЕННЯ' : m.drone === 'fpv' ? 'FPV' : 'СКИД'));
+    const extra = m.fiber ? 'ОПТОВОЛОКНО' : m.rail ? 'ЕШЕЛОН' : m.rivers ? 'РІЧКА' : (m.targets || []).some(t => t.t === 'sam') ? 'ЗРК' : (m.targets || []).some(t => t.reb) ? 'РЕБ-СТАНЦІЇ' : m.trenches ? 'ОКОПИ' : '';
+    if (extra) tags.appendChild(el('span', 'env', extra));
     c.append(tags, el('b', '', m.title), el('div', 'pl', m.place), el('div', 'goal', open ? (MODE === 'land' ? 'Зброя: ' + m.towers.map(k => window.TOWERS[k].icon).join(' ') : m.goal) : '🔒 Пройдіть попередню місію'));
     const s = el('div', 'st'); const lid = LID(m, P.set.diff), n = P.stars[lid] || 0;
     s.append(el('div', '', '★'.repeat(n) + '☆'.repeat(3 - n)), el('span', '', P.best[lid] ? 'рекорд ' + fmt(P.best[lid]) : ''));
@@ -193,9 +202,14 @@ function brief(m){
   const b = m.drone === 'bomber';
   $('bCtrl').innerHTML = touch
     ? (b ? '<b>Лівий палець</b> — вперед/назад і поворот. <b>▲▼</b> — висота. <b>💣 СКИД</b> — коли біле коло прицілу стане <b>червоним</b> на цілі.'
-         : '<b>Лівий палець</b> — поворот і вгору/вниз. <b>🚀 БУСТ</b> — прискорення (швидше сідає батарея). Обходь дерева й дроти.' + (m.flyers ? ' Підіймайся на висоту Шахеда й тарань його.' : ''))
+         : '<b>Лівий палець</b> — поворот і вгору/вниз. <b>🚀 БУСТ</b> — прискорення (швидше сідає батарея). Обходь дерева й дроти.' + (m.flyers ? ' Підіймайся на висоту цілі й тарань її.' : ''))
+
     : (b ? '<b>W/S</b> вперед/назад · <b>A/D</b> поворот · <b>Q/E</b> висота · <b>Пробіл</b> — скид (коли коло прицілу червоне) · <b>C</b> камера'
          : '<b>A/D</b> поворот · <b>W/S</b> вгору/вниз · <b>Shift</b> буст · <b>C</b> камера. Також працює геймпад.');
+  $('bCtrl').innerHTML += (m.fiber ? '<br>🧵 <b>Оптоволокно:</b> РЕБ не діє, але кабель обірветься, якщо відлетиш далі ' + m.fiber + ' м від старту.' : '')
+    + ((m.targets || []).some(t => t.t === 'sam') ? '<br>🚀 <b>ЗРК:</b> пищить захоплення — знижуйся нижче 8 м, тоді ракета втратить ціль.' : '')
+    + ((m.targets || []).some(t => t.hp > 1) ? '<br>🌉 Ціль витримує кілька влучань — стеж за лічильником.' : '')
+    + (m.env === 'night' ? '<br>🌙 Кнопка <b>ТПВ</b> (або T) перемикає тепловізор білий/чорний і прилад нічного бачення.' : '');
 }
 function fly(){
   musicOn(false);
@@ -214,7 +228,8 @@ function fly(){
   $('c').hidden = false;
   if (!game) game = new Game($('c'), UI, sfx);
   active = game;
-  game.start(cur, { sens: P.set.sens, invert: P.set.invert, quality: P.set.quality, diff: P.set.diff });
+  if (cur.hunt) cur = window.makeHunt(Date.now() & 0xffffff);
+  game.start(cur, { sens: P.set.sens, invert: P.set.invert, quality: P.set.quality, diff: P.set.diff, up: P.up, killcam: P.set.killcam });
   Acc.beat && Acc.beat('FPV: ' + cur.title);
 }
 function leaveGame(){
@@ -232,7 +247,7 @@ function endScreen(res){
   $('lost').hidden = true; $('hud').hidden = true; $('ctl').hidden = true; $('pauseBtn').hidden = true; $('kbdHint').hidden = true;
   $('endM').hidden = false;
   $('eT').textContent = res.win ? 'ЗАВДАННЯ ВИКОНАНО' : 'ЗАВДАННЯ ПРОВАЛЕНО'; $('eT').className = 'res-t ' + (res.win ? 'ok' : 'no');
-  $('eR').textContent = res.win ? (m.mode === 'kamikaze' ? 'Ціль знищено. Ріно пишається тобою!' : 'Молодець, боєць!') : res.reason;
+  $('eR').textContent = m.hunt ? 'Набрано ' + res.points + ' очок!' + (res.points >= (P.hunt[P.set.diff] || 0) && res.points ? ' Новий рекорд!' : '') : res.win ? (m.mode === 'kamikaze' ? 'Ціль знищено. Ріно пишається тобою!' : 'Молодець, боєць!') : res.reason;
   const S = [...$('eS').children]; S.forEach((s, i) => { s.className = ''; setTimeout(() => s.className = 'show' + (i < res.stars ? ' on' : ''), 250 + i * 280); });
   if (res.win && res.stars) setTimeout(() => sfx.ring(), 300);
   const st = $('eStats'); st.textContent = '';
@@ -248,32 +263,36 @@ function endScreen(res){
   else add('Знищено', res.destroyed + '');
   if (m.drones) add('Дронів витрачено', res.drones + '');
   add('Очки', res.score + '');
+  if (m.hunt && res.points > (P.hunt[P.set.diff] || 0)) { P.hunt[P.set.diff] = res.points; }
   }
   // прогрес
-  let rec = false;
+  let rec = false, bb = 0;
   if (res.win) {
-    if ((P.stars[lid] || 0) < res.stars) P.stars[lid] = res.stars;
-    if (!P.best[lid] || res.time < P.best[lid]) { rec = !!P.best[lid]; P.best[lid] = res.time; }
-    saveP(); Acc.save && Acc.save({ stars: P.stars, best: P.best });
+    const was = P.stars[lid] || 0;
+    if (was < res.stars) P.stars[lid] = res.stars;
+    if (!m.hunt && (!P.best[lid] || res.time < P.best[lid])) { rec = !!P.best[lid]; P.best[lid] = res.time; }
+    bb = m.hunt ? Math.floor(res.points / 100) : 20 + Math.max(0, res.stars - was) * 40;
   }
-  const next = LIST()[m.n];
+  P.bb += bb; saveP(); Acc.save && Acc.save({ stars: P.stars, best: P.best, bb: P.bb, up: P.up, hunt: P.hunt });
+  const next = m.hunt ? null : LIST()[m.n];
   $('eNext').hidden = !(res.win && next);
   // рейтинг
   const R = $('eRank'); R.textContent = '';
   if (rec) R.appendChild(el('p', 'muted', '🔥 Особистий рекорд!'));
+  if (bb) R.appendChild(el('p', 'muted', '🎖 +' + bb + ' бойових балів (у кишені: ' + P.bb + ') — витрачай в Ангарі'));
   const wait = el('p', 'muted', res.win ? 'Надсилаю результат…' : ''); R.appendChild(wait);
   const land = res.mode === 'rubizh';
-  Acc.result({ level: lid, win: res.win, time: Math.round(res.time), stars: res.stars, score: res.score, kind: land ? 'Рубіж' : 'FPV', diff: diffName().toLowerCase(), where: (res.win ? '✓ ' : '') + (land ? 'Рубіж: ' : 'FPV: ') + m.title, left: land ? res.lives + ' життів' : res.battery + '% заряду' })
+  Acc.result({ level: lid, win: res.win, time: m.hunt ? Math.max(1, 30000 - res.points) : Math.round(res.time), stars: res.stars, score: res.score, kind: land ? 'Рубіж' : 'FPV', diff: diffName().toLowerCase(), where: (res.win ? '✓ ' : '') + (land ? 'Рубіж: ' : 'FPV: ') + m.title, left: land ? res.lives + ' життів' : res.battery + '% заряду' })
     .then(r => {
       if (!res.win) { wait.remove(); return; }
-      wait.textContent = r && r.me ? '🏅 Ваше місце: ' + r.me.r + ' з ' + r.total + ' (найкращий ' + fmt(r.me.t) + ')' : '';
-      if (r && r.top) R.appendChild(topList(r.top.slice(0, 5)));
+      wait.textContent = r && r.me ? '🏅 Ваше місце: ' + r.me.r + ' з ' + r.total + ' (найкращий ' + (m.hunt ? (30000 - r.me.t) + ' очок' : fmt(r.me.t)) + ')' : '';
+      if (r && r.top) R.appendChild(topList(r.top.slice(0, 5), m.hunt));
     }).catch(() => { wait.textContent = res.win ? 'Немає зв\'язку — результат надішлеться пізніше.' : ''; });
 }
-function topList(list){
+function topList(list, hunt){
   const w = el('div', 'list');
   if (!list.length) w.appendChild(el('p', 'muted', 'Ще ніхто не пройшов. Будьте першим!'));
-  list.forEach(x => { const r = el('div', 'li' + (x.me ? ' me' : '')); r.append(el('span', 'r', x.r === 1 ? '🥇' : x.r === 2 ? '🥈' : x.r === 3 ? '🥉' : x.r), el('span', 'n', x.n), el('span', '', '★'.repeat(x.s || 0)), el('span', 'v', fmt(x.t))); w.appendChild(r); });
+  list.forEach(x => { const r = el('div', 'li' + (x.me ? ' me' : '')); r.append(el('span', 'r', x.r === 1 ? '🥇' : x.r === 2 ? '🥈' : x.r === 3 ? '🥉' : x.r), el('span', 'n', x.n), el('span', '', '★'.repeat(x.s || 0)), el('span', 'v', hunt ? (30000 - x.t) + '' : fmt(x.t))); w.appendChild(r); });
   return w;
 }
 
@@ -282,10 +301,17 @@ function openRating(mid){
   $('rateM').hidden = false;
   const T = $('rTabs'); T.textContent = '';
   let mi = mid ? LIST().findIndex(m => LID(m, P.set.diff) == mid) : -1, rd = P.set.diff;
-  const tabs = [['online', '🟢 Онлайн'], ['top', '🏆 Місії']];
-  tabs.forEach(([k, t]) => { const b = el('button', '', t); b.onclick = () => { if (k === 'top' && mi < 0) mi = 0; load(k === 'online' ? 'online' : LID(LIST()[mi], rd)); }; b.dataset.k = k; T.appendChild(b); });
+  const tabs = [['online', '🟢 Онлайн'], ['top', '🏆 Місії'], ['hunt', '🎯 Полювання']];
+  tabs.forEach(([k, t]) => { const b = el('button', '', t); b.onclick = () => { if (k === 'top' && mi < 0) mi = 0; load(k === 'online' ? 'online' : k === 'hunt' ? 'hunt' : LID(LIST()[mi], rd)); }; b.dataset.k = k; T.appendChild(b); });
   const load = async k => {
-    [...T.children].forEach(b => b.classList.toggle('on', (b.dataset.k === 'online') === (k === 'online')));
+    [...T.children].forEach(b => b.classList.toggle('on', b.dataset.k === (k === 'online' ? 'online' : k === 'hunt' ? 'hunt' : 'top')));
+    if (k === 'hunt') {
+      const B = $('rBody'); B.textContent = '';
+      const nav = el('div', 'tabs'); DIFFS.forEach(d0 => { const b = el('button', d0.k === rd ? 'on' : '', d0.name); b.onclick = () => { rd = d0.k; load('hunt'); }; nav.appendChild(b); }); B.appendChild(nav);
+      try { const d = await Acc.levelTop(500 + DIFFS[rd].off + 30); B.appendChild(el('p', 'muted', 'Найкращі мисливці · ' + DIFFS[rd].name + (d.me ? ' · ваше місце: ' + d.me.r : ''))); B.appendChild(topList(d.top, true)); }
+      catch (e) { B.appendChild(el('p', 'muted', 'Немає зв\'язку з сервером.')); }
+      return;
+    }
     const B = $('rBody'); B.textContent = ''; B.appendChild(el('p', 'muted', 'Завантаження…'));
     try {
       if (k === 'online') {
@@ -331,6 +357,7 @@ $('nickIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('nickOk'
 
 /* ---------- налаштування ---------- */
 function drawSet(){
+  $('sKc').classList.toggle('on', P.set.killcam !== false);
   $('sSens').value = P.set.sens; $('sInv').classList.toggle('on', P.set.invert); $('sQ').classList.toggle('on', P.set.quality === 'high');
   $('sSnd').classList.toggle('on', P.set.sound); $('sMus').classList.toggle('on', P.set.music);
   $('sCode').textContent = 'Код гравця: ' + (Acc.me ? Acc.me.id : '—');
@@ -344,7 +371,31 @@ $('sMus').onclick = () => { P.set.music = !P.set.music; musicOn(P.set.music); sa
 $('sClose').onclick = () => $('setM').hidden = true;
 
 /* ---------- кнопки ---------- */
-$('modeLand').onclick = () => { MODE = 'land'; drawMissions(); show('missions'); if (Acc.me && !Acc.me.nick && !(P.nickLater && Date.now() - P.nickLater < 864e5)) askNick(); };
+$('modeHunt').onclick = () => { MODE = 'sky'; brief(window.makeHunt(Date.now() & 0xffffff)); };
+/* ---------- ангар ---------- */
+const UPS = [
+  ['bat', '🔋', 'Батарея', 'Довше летиш: −12% витрати заряду за рівень'],
+  ['eng', '🚀', 'Двигуни', '+7% швидкості за рівень'],
+  ['boom', '💥', 'Заряд', 'Більший радіус ураження скидів і камікадзе'],
+  ['ant', '📡', 'Антена', 'РЕБ діє слабше: −15% за рівень'],
+  ['ammo', '💣', 'Скидач', '+1 боєприпас у місіях зі скидом']];
+const UPC = [120, 250, 450];
+function drawHangar(){
+  $('hBB').textContent = P.bb; const L = $('hList'); L.textContent = '';
+  UPS.forEach(([k, ic, nm, ds]) => {
+    const lv = P.up[k] || 0, r = el('div', 'up');
+    const t = el('div', 'ut'); t.append(el('b', '', nm), el('small', '', ds)); const dots = el('div', 'dots'); for (let i = 0; i < 3; i++) dots.appendChild(el('i', i < lv ? 'on' : '')); t.appendChild(dots);
+    const b = el('button', 'btn small' + (lv < 3 && P.bb >= UPC[lv] ? ' primary' : ''), lv >= 3 ? 'МАКС' : '🎖 ' + UPC[lv]);
+    b.disabled = lv >= 3;
+    b.onclick = () => { if (P.bb < UPC[lv]) return toast('Не вистачає бойових балів'); P.bb -= UPC[lv]; P.up[k] = lv + 1; saveP(); Acc.save && Acc.save({ stars: P.stars, best: P.best, bb: P.bb, up: P.up, hunt: P.hunt }); sfx.ring(); drawHangar(); drawMissionsBB(); };
+    r.append(el('span', 'ui', ic), t, b); L.appendChild(r);
+  });
+}
+function drawMissionsBB(){ $('mBB').textContent = P.bb; }
+$('hangBtn').onclick = () => { drawHangar(); $('hangM').hidden = false; };
+$('mHang').onclick = () => { drawHangar(); $('hangM').hidden = false; };
+$('hClose').onclick = () => $('hangM').hidden = true;
+$('sKc').onclick = () => { P.set.killcam = !P.set.killcam; saveP(); drawSet(); };
 $('modeSky').onclick = () => { MODE = 'sky'; drawMissions(); show('missions'); if (Acc.me && !Acc.me.nick && !(P.nickLater && Date.now() - P.nickLater < 864e5)) askNick(); };
 $('mBack').onclick = () => { drawMenu(); show('menu'); };
 $('meChip').onclick = askNick;
@@ -373,6 +424,9 @@ addEventListener('rino-blocked', () => { if (active && active.running) { active.
   // прогрес із сервера (якщо на пристрої менше)
   setTimeout(async () => {
     const r = await Acc.load();
+    if (r && r.bb > P.bb) { P.bb = r.bb; saveP(); }
+    if (r && r.up) for (const k in r.up) if ((P.up[k] || 0) < r.up[k]) { P.up[k] = r.up[k]; saveP(); }
+    if (r && r.hunt) for (const k in r.hunt) if ((P.hunt[k] || 0) < r.hunt[k]) { P.hunt[k] = r.hunt[k]; saveP(); }
     if (r && r.stars) { let ch = false; for (const k in r.stars) if ((P.stars[k] || 0) < r.stars[k]) { P.stars[k] = r.stars[k]; ch = true; } for (const k in (r.best || {})) if (!P.best[k] || r.best[k] < P.best[k]) { P.best[k] = r.best[k]; ch = true; } if (ch) { saveP(); drawMenu(); toast('Прогрес відновлено з сервера'); } }
   }, 2500);
   const on = () => Acc.board().then(d => { $('onlineChip').hidden = false; $('onlineN').textContent = d.online.length; }).catch(() => {});

@@ -78,6 +78,24 @@ function make(){
   /* сніжинка */
   tex.flake = ctex(32, (g) => { const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); });
   tex.flake.wrapS = tex.flake.wrapT = THREE.ClampToEdgeWrapping;
+  /* кущ трави (з прозорістю) */
+  tex.grass = ctex(128, (g, s) => {
+    g.clearRect(0, 0, s, s); g.fillStyle = 'rgba(190,190,190,0.04)'; g.fillRect(0, 0, s, s); g.lineCap = 'round';
+    for (let i = 0; i < 70; i++) {
+      const x = 10 + R() * (s - 20), h = 40 + R() * 80, bend = (R() - 0.5) * 30, v = 150 + R() * 105 | 0;
+      g.strokeStyle = `rgb(${v},${v},${v})`; g.lineWidth = 1.5 + R() * 2.5;
+      g.beginPath(); g.moveTo(x, s); g.quadraticCurveTo(x + bend * 0.3, s - h * 0.6, x + bend, s - h); g.stroke();
+    }
+  });
+  tex.grass.wrapS = tex.grass.wrapT = THREE.ClampToEdgeWrapping;
+  /* брижі на воді */
+  tex.water = ctex(256, (g, s) => {
+    g.fillStyle = '#c8d4d8'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 500; i++) { const x = R() * s, y = R() * s, w = 6 + R() * 26, v = R() < 0.5 ? 255 : 140; g.strokeStyle = `rgba(${v},${v},${v},${0.15 + R() * 0.3})`; g.lineWidth = 1 + R() * 2;
+      wrap(s, x, y, 30, (X, Y) => { g.beginPath(); g.moveTo(X, Y); g.quadraticCurveTo(X + w / 2, Y - 2, X + w, Y); g.stroke(); }); }
+  }, 1);
+  /* метал (рейки, корпуси) */
+  tex.rust = ctex(128, (g, s) => { g.fillStyle = '#8a8a86'; g.fillRect(0, 0, s, s); for (let i = 0; i < 90; i++) blob(g, s, R() * s, R() * s, 4 + R() * 14, `rgba(${110 + R() * 40 | 0},${70 + R() * 20 | 0},${40},.45)`); for (let i = 0; i < 800; i++) { g.fillStyle = `rgba(30,30,30,${R() * 0.2})`; g.fillRect(R() * s, R() * s, 1, 1); } });
   return tex;
 }
 
@@ -165,5 +183,19 @@ class Snow {
   }
 }
 
-window.Look = { tex: make(), make, pineGeo, leafGeo, trunkGeo, setupRenderer, sunShadow, clouds, Snow };
+function hedgehogGeo(){
+  const parts = [0, 1, 2].map(i => { const g = new THREE.BoxGeometry(2.6, 0.22, 0.22); const m = new THREE.Matrix4(); const e = new THREE.Euler(i === 0 ? 0 : 0.95, i * 2.09, i === 0 ? 0.95 : 0); m.makeRotationFromEuler(e); g.applyMatrix4(m); g.translate(0, 0.9, 0); return g; });
+  return merge(parts);
+}
+function tuftGeo(){
+  const a = new THREE.PlaneGeometry(1.4, 1, 1, 1); a.translate(0, 0.5, 0);
+  const parts = [0, Math.PI / 2, Math.PI / 4, Math.PI, Math.PI * 1.5, Math.PI * 1.25].map(r => { const p = a.clone(); p.rotateY(r); return p; });
+  const g = merge(parts);
+  const uv = new Float32Array(g.attributes.position.count * 2);
+  parts.forEach((p, k) => { const nn = p.toNonIndexed(); uv.set(nn.attributes.uv.array, k * nn.attributes.uv.count * 2); });
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
+  return g;
+}
+window.Look = { tex: make(), make, merge, pineGeo, leafGeo, trunkGeo, hedgehogGeo, tuftGeo, setupRenderer, sunShadow, clouds, Snow };
 })();
