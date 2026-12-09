@@ -372,6 +372,63 @@ window.MISSIONS = [
     battery: 100, time: 300,
     stars: r => r.drones <= 4 ? 3 : r.drones <= 5 ? 2 : 1,
     goal: 'Знищити ЗРК, РЕБ, КП і танк · 5 дронів', hint3: () => 'Усе за 4 дрони — 3 зірки'
+  },
+  {
+    id: 526, n: 26, title: 'Руїни', place: 'Зруйноване місто на Донеччині',
+    env: 'overcast', seed: 401, drone: 'fpv', mode: 'kamikaze', drones: 5,
+    brief: 'Окупанти сховали техніку серед руїн багатоповерхівок. Лети вулицями між будинками, заглядай у двори — танк на перехресті, БМП і міномет у дворах, склад БК. Обережно з панелями й арматурою!',
+    pose: 'think',
+    start: { x: -400, z: -10, alt: 22 },
+    cities: [{ x: 150, z: 0, w: 300, h: 260, kind: 'city', ruin: 0.85 }],
+    targets: [{ t: 'tank', x: 150, z: 0, main: 1 }, { t: 'bmp', x: 112, z: -32 }, { t: 'mortar', x: 188, z: 97, sh: 1 }, { t: 'crates', x: 262, z: -97 }, { t: 'gun', x: 38, z: 32 }],
+    need: 4, roads: [[[-480, 0], [0, 0]]], lines: [[-480, -160, 0, -130]], forest: 0.6, craters: 120, wrecks: 6, hilly: 0.4,
+    battery: 100, time: 300,
+    stars: r => r.destroyed >= 5 && r.drones <= 5 ? 3 : r.drones <= 4 ? 2 : 1,
+    goal: 'Знищити 4 з 5 цілей у місті · 5 дронів', hint3: () => 'Усі 5 цілей — 3 зірки'
+  },
+  {
+    id: 527, n: 27, title: 'Село', place: 'Прифронтове село на Запоріжжі',
+    env: 'autumn', seed: 433, drone: 'bomber', mode: 'drop',
+    brief: 'Ворог закріпився в селі: бліндажі в садках, міномет за хатами, вантажівка з БК і БТР на вулиці. Зависай високо над руїнами й клади скиди точно — у хатах можуть бути цивільні речі, не трать боєприпаси!',
+    pose: 'point',
+    start: { x: -330, z: 220, alt: 70, yaw: -0.6 },
+    cities: [{ x: 60, z: 40, w: 360, h: 170, kind: 'village', ruin: 0.75 }],
+    targets: [{ t: 'dugout', x: -40, z: 85, sh: 1 }, { t: 'mortar', x: 120, z: -12, sh: 1 }, { t: 'truck', x: 30, z: 42 }, { t: 'btr', x: 180, z: 46, sh: 1 }, { t: 'crates', x: 210, z: 92 }],
+    need: 4, ammo: 8, wind: [0.8, -0.4], wrecks: 3, craters: 90,
+    lines: [[-480, -60, 480, -40]],
+    battery: 100, time: 260,
+    stars: r => r.used <= 5 ? 3 : r.used <= 7 ? 2 : 1,
+    goal: 'Знищити 4 цілі в селі · 8 скидів', hint3: () => '4 цілі за 5 скидів — 3 зірки'
+  },
+  {
+    id: 528, n: 28, title: 'Нічні вулиці', place: 'Окуповане місто вночі',
+    env: 'night', seed: 457, drone: 'fpv', mode: 'kamikaze', thermal: true, drones: 5,
+    brief: 'Вночі колона пробирається головною вулицею крізь місто. Підбий першу машину — решта застрягне в заторі серед руїн. Тепловізор покаже гарячі двигуни. Між будинками тісно — тримай висоту!',
+    pose: 'salute',
+    start: { x: -420, z: 120, alt: 30 },
+    cities: [{ x: 90, z: 0, w: 290, h: 230, kind: 'city', ruin: 0.7 }],
+    convoy: { path: [[490, 1], [300, 1], [160, 1], [20, 1], [-120, 1], [-300, 40], [-480, 60]], types: ['tank', 'bmp', 'truck', 'mlrs', 'truck'], speed: 5.6, gap: 20, delay: 3 },
+    need: 3, wrecks: 4, craters: 110, hilly: 0.4,
+    battery: 100, time: 260,
+    stars: r => r.destroyed >= 5 ? 3 : r.destroyed >= 4 ? 2 : 1,
+    goal: 'Знищити 3 з 5 машин колони · 5 дронів', hint3: () => 'Уся колона — 3 зірки'
+  },
+  {
+    id: 529, n: 29, title: 'Небо над містом', place: 'Нічна атака Шахедів',
+    env: 'night', seed: 491, drone: 'fpv', mode: 'kamikaze', thermal: true, drones: 4,
+    brief: 'Рій Шахедів іде на місто, з ними гелікоптер прикриття. Ти — перехоплювач. Злітай над дахами, бери їх на таран, поки вони над руїнами передмістя. Жоден не має прорватися!',
+    pose: 'salute',
+    start: { x: -300, z: 0, alt: 45 },
+    cities: [{ x: -260, z: 10, w: 230, h: 200, kind: 'city', ruin: 0.45 }, { x: 180, z: -150, w: 260, h: 120, kind: 'village', ruin: 0.6 }],
+    flyers: { speed: 16, list: [
+      { path: [[470, -150, 75], [150, -80, 65], [-430, 0, 60]], delay: 0 },
+      { path: [[470, 140, 85], [120, 60, 70], [-430, 30, 60]], delay: 9 },
+      { path: [[470, 10, 60], [140, 0, 55], [-430, -20, 55]], delay: 18 },
+      { path: [[470, -60, 70], [100, -30, 65], [-430, 10, 58]], delay: 27 } ] },
+    need: 4, wrecks: 2,
+    battery: 100, time: 200,
+    stars: r => r.drones <= 4 && r.time < 110 ? 3 : r.time < 150 ? 2 : 1,
+    goal: 'Збити 4 Шахеди · 4 дрони', hint3: () => 'Усі за 4 дрони швидше 1:50 — 3 зірки'
   }
 ];
 window.mm = mm;
@@ -406,8 +463,9 @@ window.makeHunt = seed => {
     stars: res => res.points >= 5000 ? 3 : res.points >= 2500 ? 2 : 1,
     goal: 'Набрати максимум очок · 5 дронів · 5 хвилин', hint3: () => '5000 очок — 3 зірки, 2500 — 2 зірки'
   };
-  if (B.town) { m.villages.push({ x: rr(-100, 200), z: rr(-150, 150), n: 22, r: 110 }, { x: rr(-200, 300), z: rr(-350, 350), n: 12, r: 70 }); roads.push(zig(-480, m.villages[0].z, 480, m.villages[0].z + rr(-40, 40), 4, 20)); }
-  else { m.villages.push({ x: rr(-250, 300), z: rr(-300, 300), n: 8, r: 50 }); if (r() < 0.6) m.villages.push({ x: rr(-250, 300), z: rr(-300, 300), n: 6, r: 40 }); }
+  if (B.town) { m.cities = [{ x: rr(0, 200), z: rr(-150, 150), w: rr(200, 280), h: rr(180, 240), kind: 'city', ruin: rr(0.5, 0.9) }]; m.villages.push({ x: rr(-100, 200), z: rr(-150, 150), n: 22, r: 110 }, { x: rr(-200, 300), z: rr(-350, 350), n: 12, r: 70 }); roads.push(zig(-480, m.villages[0].z, 480, m.villages[0].z + rr(-40, 40), 4, 20)); }
+  else if (B.front || r() < 0.4) { m.cities = [{ x: rr(-100, 300), z: rr(-300, 300), w: rr(220, 340), h: rr(120, 180), kind: 'village', ruin: rr(0.5, 0.9) }]; }
+  if (!B.town) { m.villages.push({ x: rr(-250, 300), z: rr(-300, 300), n: 8, r: 50 }); if (r() < 0.6) m.villages.push({ x: rr(-250, 300), z: rr(-300, 300), n: 6, r: 40 }); }
   if (B.river) { const zc = rr(-80, 80); m.rivers = [{ path: zig(-480, zc, 480, zc + rr(-80, 80), 6, 50), w: 26 }]; }
   if (B.front) { const xc = rr(0, 150); m.trenches = [zig(xc, -400, xc + 30, 400, 8, 25), zig(xc + 70, -400, xc + 90, 400, 8, 25)]; }
   if (r() < 0.55) { m.reb = []; const n = 1 + Math.floor(r() * 2); for (let i = 0; i < n; i++) m.reb.push([rr(-100, 350), rr(-300, 300), rr(80, 110)]); }
