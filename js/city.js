@@ -251,7 +251,25 @@ function fence(B, r, fr, len, z){
   }
 }
 /* згоріле авто */
+/* ---------- готові моделі (js/props.js) ---------- */
+let CW = null;
+function propAt(name, x, z, ry, opt){
+  const PR = window.Props; if (!CW || !PR || !PR.has(name)) return null;
+  const g = PR.make(name), o = opt || {}, s = o.s || 1;
+  const y = (o.y != null ? o.y : CW.height(x, z)) - (o.sink || 0.05);
+  g.position.set(x, y, z); g.rotation.set(o.rx || 0, ry, o.rz || 0); g.scale.set(o.sx || s, o.sy || s, o.sz || s);
+  if (o.burnt) g.traverse(m => { if (m.isMesh) { m.material = m.material.clone(); m.material.color.multiplyScalar(0.28); m.material.roughness = 1; } });
+  CW.group.add(g);
+  if (o.box !== false) {
+    const b = PR.size(name), c = Math.abs(Math.cos(ry)), sn = Math.abs(Math.sin(ry)), hx = (b.max.x - b.min.x) / 2 * (o.sx || s), hz = (b.max.z - b.min.z) / 2 * (o.sz || s);
+    const ex = hx * c + hz * sn, ez = hx * sn + hz * c;
+    CW.boxes.push({ x0: x - ex, x1: x + ex, z0: z - ez, z1: z + ez, y1: y + b.max.y * (o.sy || s) });
+  }
+  return g;
+}
+const CIVIL = ['vaz', 'dana', 'car_sedan', 'car_pickup', 'vaz', 'dana'];
 function car(B, r, fr, x, z, ry){
+  if (CW && window.Props && window.Props.has('car_wreck') && r() < 0.75) { propAt('car_wreck', x, z, ry, { burnt: r() < 0.7, sink: 0.12 }); return; }
   B.box('burnt', fr, x, 0.55, z, 4.2, 0.7, 1.75, 0, ry, 0); B.box('burnt', fr, x - 0.2 * Math.cos(ry), 1.15, z + 0.2 * Math.sin(ry), 2.2, 0.55, 1.6, 0, ry, 0);
   for (const [dx, dz] of [[1.3, 0.8], [1.3, -0.8], [-1.3, 0.8], [-1.3, -0.8]]) { const c = Math.cos(ry), s = Math.sin(ry); B.box('rebar', fr, x + dx * c + dz * s, 0.25, z - dx * s + dz * c, 0.5, 0.5, 0.2, 0, ry, 0); }
 }
@@ -282,6 +300,7 @@ function plan(spec, seed){
 /* ---------- побудова міста в світі ---------- */
 function build(world, spec, env){
   const P = plan(spec, world.seed), M = mats(env), B = new Builder(M), r = rng(world.seed * 977 + (spec.x | 0) + 3 * (spec.z | 0));
+  CW = world;
   const boxes = world.boxes, targets = world.m.targets || [], ruin = spec.ruin != null ? spec.ruin : 0.6;
   const blocked = (fr, lx0, lx1, lz0, lz1, pad) => {
     const b = aabb(fr, lx0 - pad, lx1 + pad, lz0 - pad, lz1 + pad, 0);
@@ -307,7 +326,10 @@ function build(world, spec, env){
         const x = bx + ox, z = bz + oz, y = Math.min(Hh(x - L / 2, z), Hh(x + L / 2, z), Hh(x, z)) - 0.3;
         const fr = frameOf(x, y, z, ry);
         if (blocked(fr, -L / 2, L / 2, -D / 2, D / 2, 2)) continue;
-        block(B, r, fr, bays, floors, D, ruin * (0.6 + r() * 0.7), style, boxes);
+        const dmg = ruin * (0.6 + r() * 0.7);
+        /* ціла «хрущовка» — готова модель */
+        if (floors === 5 && dmg < 0.45 && window.Props && window.Props.has('khrush') && r() < 0.6) { const k = L / 33.5; propAt('khrush', x, z, ry, { sx: k, sy: Math.max(0.85, Math.min(1.1, k)), sz: Math.min(k, D / 14), y: y + 0.3 }); continue; }
+        block(B, r, fr, bays, floors, D, dmg, style, boxes);
       }
       /* у дворах: згорілі авто, гаражі, дитячий майданчик — частково */
       for (let k = 0; k < 2; k++) if (r() < 0.6) { const x = bx + (r() - 0.5) * inner * 0.6, z = bz + (r() - 0.5) * inner * 0.4; if (!targets.some(t => Math.hypot(t.x - x, t.z - z) < 8)) { const fr = frameOf(0, Hh(x, z), 0, 0); car(B, r, fr, x, z, r() * 6); } }
@@ -335,12 +357,21 @@ function build(world, spec, env){
         const W = 7 + r() * 3, Lh = 8 + r() * 3, y = Hh(x, z) - 0.25;
         const fr = frameOf(x, y, z, ang + (side < 0 ? Math.PI : 0));
         if (blocked(fr, -W / 2 - 4, W / 2, -Lh / 2, Lh / 2, 1)) continue;
-        house(B, r, fr, W, Lh, ruin * (0.5 + r()), boxes, r() < 0.3 ? 'brick' : 'plaster');
+        const hd = ruin * (0.5 + r());
+        house(B, r, fr, W, Lh, hd, boxes, r() < 0.3 ? 'brick' : 'plaster');
+        /* машина біля двору (ціла — у вцілілих, згоріла — біля зруйнованих) */
+        if (r() < 0.22) { const cx = a[0] + ux * (d + 6) - uz * side * 7.5, cz = a[1] + uz * (d + 6) + ux * side * 7.5; if (!targets.some(t => Math.hypot(t.x - cx, t.z - cz) < 8)) { if (hd < 0.5) propAt(CIVIL[(r() * CIVIL.length) | 0], cx, cz, ang + (r() < 0.5 ? 0 : Math.PI) + (r() - 0.5) * 0.3); else propAt('car_wreck', cx, cz, ang + r() * 6, { burnt: true, sink: 0.12 }); } }
         const fr2 = frameOf(a[0] + ux * d - uz * side * 9.5, Hh(a[0] + ux * d - uz * side * 9.5, a[1] + uz * d + ux * side * 9.5) - 0.1, a[1] + uz * d + ux * side * 9.5, ang);
         fence(B, r, fr2, 18, 0);
       }
     }
     for (let i = 0; i < 3; i++) if (r() < 0.7) { const x = spec.x + (r() - 0.5) * P.w * 0.8, z = spec.z + (r() - 0.5) * 10; if (!targets.some(t => Math.hypot(t.x - x, t.z - z) < 9)) car(B, r, frameOf(0, Hh(x, z), 0, 0), x, z, r() * 6); }
+    /* центр села: церква й магазин */
+    const spot = (dx, dz, R) => { const x = spec.x + dx, z = spec.z + dz; const fr = frameOf(x, Hh(x, z), z, 0); return blocked(fr, -R, R, -R, R, 2) ? null : [x, z]; };
+    if (P.w >= 140) for (let t = 0; t < 6; t++) { const p = spot((r() - 0.5) * P.w * 0.5, (r() < 0.5 ? -1 : 1) * (32 + r() * 8), 9); if (p) { propAt('church', p[0], p[1], r() * 6, { s: 0.9 }); break; } }
+    if (r() < 0.6) for (let t = 0; t < 6; t++) { const p = spot((r() - 0.5) * P.w * 0.5, (r() < 0.5 ? -1 : 1) * (30 + r() * 10), 7); if (p) { propAt('panel', p[0], p[1], r() < 0.5 ? 0 : Math.PI / 2, { s: 0.9 }); break; } }
+    /* скирти й рулони сіна за городами */
+    for (let t = 0; t < 4; t++) if (r() < 0.6) { const x = spec.x + (r() - 0.5) * P.w, z = spec.z + (r() < 0.5 ? -1 : 1) * (48 + r() * 30); if (!targets.some(q => Math.hypot(q.x - x, q.z - z) < 10) && !boxes.some(o => x > o.x0 - 3 && x < o.x1 + 3 && z > o.z0 - 3 && z < o.z1 + 3)) propAt('hay', x, z, r() * 6, { box: true }); }
   }
   /* асфальт вулиць (лише в місті) */
   if (P.kind === 'city') for (const s of P.streets) {
@@ -358,6 +389,7 @@ function segDistLocal(px, pz, ax, az, bx, bz){ const dx = bx - ax, dz = bz - az,
 /* окрема хата для старих «villages» (та сама площа й колізія) */
 function villageHouse(world, env, x, y, z, w, l, rotY, ruined){
   if (!world._vb) world._vb = new Builder(mats(env));
+  CW = world;
   const r = rng((x * 31 + z * 17) | 0), fr = frameOf(x, y, z, rotY);
   house(world._vb, r, fr, w, l, ruined ? 0.7 + r() * 0.3 : r() < 0.3 ? 0.3 : 0.05, world.boxes, r() < 0.3 ? 'brick' : 'plaster');
 }

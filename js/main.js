@@ -18,6 +18,28 @@ let P = (() => { try { return JSON.parse(localStorage.getItem(SKEY)) || {}; } ca
 P.stars = P.stars || {}; P.best = P.best || {}; P.set = Object.assign({ sens: 1, invert: false, quality: touch ? 'low' : 'high', sound: true, music: true, diff: 1, killcam: true }, P.set || {});
 P.bb = P.bb || 0; P.up = Object.assign({ bat: 0, eng: 0, boom: 0, ant: 0, ammo: 0 }, P.up || {}); P.hunt = P.hunt || {};
 const saveP = () => { try { localStorage.setItem(SKEY, JSON.stringify(P)); } catch (e) {} };
+
+/* ---------- графіка: пресети й автовизначення пристрою ---------- */
+const GFX_PRESETS = {
+  low:   { res: 0.6,  shadows: 0, dist: 0.75, trees: 0.5,  grass: false, fx: 0, aa: false, fps: 30, bg3d: false, clouds: false },
+  med:   { res: 0.85, shadows: 1, dist: 0.9,  trees: 0.75, grass: false, fx: 1, aa: true,  fps: 60, bg3d: true,  clouds: true },
+  high:  { res: 1,    shadows: 2, dist: 1,    trees: 1,    grass: true,  fx: 2, aa: true,  fps: 60, bg3d: true,  clouds: true },
+  ultra: { res: 1.35, shadows: 3, dist: 1.3,  trees: 1.25, grass: true,  fx: 2, aa: true,  fps: 0,  bg3d: true,  clouds: true }
+};
+function detectGfx(){
+  let gpu = '';
+  try { const c = document.createElement('canvas'), gl = c.getContext('webgl'); const ext = gl && gl.getExtension('WEBGL_debug_renderer_info'); gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : ''; } catch (e) {}
+  const cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 4;
+  const weakGpu = /Mali-4|Mali-T|Adreno \(TM\) [3-5]\d\d|PowerVR|SwiftShader|llvmpipe|Intel\(R\) HD Graphics [2-5]/i.test(gpu);
+  const strongGpu = /RTX|GTX 1[06-9]|RX [5-7]\d\d\d|Radeon Pro|Apple M[1-9]|Adreno \(TM\) 7[3-9]\d/i.test(gpu);
+  let lvl = touch ? (cores >= 8 && mem >= 6 && !weakGpu ? 'med' : 'low') : (weakGpu ? 'med' : strongGpu && cores >= 8 ? 'ultra' : 'high');
+  return { lvl, gpu: gpu.replace(/ANGLE \(/, '').split(/[,(]/)[0].trim().slice(0, 40), cores, mem };
+}
+const DEV = detectGfx();
+P.set.gfx = Object.assign({ preset: 'auto', fpsMeter: false }, GFX_PRESETS[DEV.lvl], P.set.gfx || {});
+function gfx(){ const g = P.set.gfx; return g.preset === 'auto' ? Object.assign({}, GFX_PRESETS[DEV.lvl], { preset: 'auto', fpsMeter: g.fpsMeter }) : g; }
+function syncQuality(){ const g = gfx(); P.set.quality = g.shadows > 0 || g.trees >= 1 ? 'high' : 'low'; window.RINO_GFX = g; }
+syncQuality();
 const starsOf = (m, d) => P.stars[LID(m, d)] || 0;
 const maxStars = m => Math.max(starsOf(m, 0), starsOf(m, 1), starsOf(m, 2));
 const totalStars = () => LIST().reduce((a, m) => a + maxStars(m), 0);
@@ -74,7 +96,7 @@ const UI = {
   sam(lock, missile){ const e = $('samTxt'); e.hidden = !(lock > 0.05 || missile); e.textContent = missile ? '⚠ РАКЕТА! ВНИЗ, ДО ЗЕМЛІ!' : lock >= 1 ? '⚠ ЗАХОПЛЕННЯ ЦІЛІ!' : '⚠ ОПРОМІНЕННЯ РЛС ' + Math.round(lock * 100) + '%'; },
   ammo(){ const D = game.drone; if (D.kind === 'bomber') $('ammoTxt').textContent = '💣 ' + D.ammo + '/' + (game.m.ammo || 0); },
   kill(){ this.osdT = 0; },
-  respawn(used, left){ $('lost').hidden = true; $('ammoTxt').textContent = '🛩 ДРОНІВ: ' + (left + 1); this.message('ДРОН №' + used + ' У ПОВІТРІ', 1.6, 'good'); },
+  respawn(used, left){ $('lost').hidden = true; $('ammoTxt').textContent = '🛩 ДРОНІВ: ' + (left + 1); this.message(used + '-Й ДРОН У ПОВІТРІ', 1.6, 'good'); },
   danger(v){ $('danger').style.boxShadow = v > 0.02 ? 'inset 0 0 ' + Math.round(40 + v * 120) + 'px ' + Math.round(v * 40) + 'px rgba(255,40,30,' + (0.25 + v * 0.5).toFixed(2) + ')' : 'none'; $('dangerTxt').hidden = v < 0.05; },
   lost(t, s){ $('lostT').textContent = t; $('lostS').textContent = s || ''; $('lost').hidden = false; noiseLoop($('lost').querySelector('canvas'), () => !$('lost').hidden, 1); },
   pause(){ if (!active || !active.running || active.over) return; active.pause(true); $('pauseM').hidden = false; },
@@ -198,6 +220,13 @@ function brief(m){
       : '<b>Клік</b> на жовте коло «+» — будувати, на споруду — покращити/продати. <b>Тягни мишею</b> або <b>WASD</b> — рухати карту, <b>коліщатко</b> — масштаб. <b>Пробіл</b> — наступна хвиля раніше (+₴).';
     return;
   }
+  /* розвідзнімки цілей (рендери Blender) */
+  { const U = $('bUnits'); if (U) { U.textContent = ''; const seen = new Set(), list = [];
+    (m.targets || []).forEach(t => list.push(t.t)); if (m.convoy) list.push(...m.convoy.types); if (m.flyers) list.push('shahed');
+    const N = { tank: 'Т-72Б3', bmp: 'БМП-2', btr: 'БТР-82А', tigr: '«Тигр»', truck: '«Урал»', mlrs: '«Град»', msta: '«Мста-С»', sam: '«Тор»', shahed: '«Шахед»', heli: 'Мі-8', loco: 'Тепловоз', wagon: 'Вагон', fuel: 'Цистерна' };
+    list.forEach(ty => { if (seen.has(ty) || !N[ty]) return; seen.add(ty); const c = el('div', 'unit'); const im = new Image(); im.src = 'img/units/' + ty + '.webp'; im.alt = N[ty]; im.onerror = () => c.remove();
+      const n = list.filter(x => x === ty).length; c.append(im, el('span', '', N[ty] + (n > 1 ? ' ×' + n : ''))); U.append(c); });
+    U.hidden = !U.children.length; } }
   const kt = [1.4, 1, 0.85][P.set.diff];
   G.append(el('div', '', m.goal + (P.set.diff === 0 && (m.ammo || m.drones) ? ' (легко: ' + (m.ammo ? '+2 скиди' : '+1 дрон') + ')' : P.set.diff === 2 && m.ammo ? ' (складно: −1 скид)' : '')), el('div', '', m.hint3()), el('div', '', 'Ліміт часу ' + fmt(Math.round(m.time * kt)) + ' · складність: ' + diffName()));
   const b = m.drone === 'bomber';
@@ -227,11 +256,12 @@ function fly(){
   }
   if (def && def.running) def.stop();
   $('c').hidden = false;
+  syncQuality();
   if (!game) game = new Game($('c'), UI, sfx);
   active = game;
   if (cur.hunt && cur._played) { cur = window.makeHunt(Date.now() & 0xffffff); }
   if (cur.hunt) cur._played = true;
-  game.start(cur, { sens: P.set.sens, invert: P.set.invert, quality: P.set.quality, diff: P.set.diff, up: P.up, killcam: P.set.killcam });
+  game.start(cur, { sens: P.set.sens, invert: P.set.invert, quality: P.set.quality, gfx: gfx(), diff: P.set.diff, up: P.up, killcam: P.set.killcam });
   Acc.beat && Acc.beat('FPV: ' + cur.title);
 }
 function leaveGame(){
@@ -358,16 +388,51 @@ $('nickLater').onclick = () => { $('nickM').hidden = true; P.nickLater = Date.no
 $('nickIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('nickOk').click(); });
 
 /* ---------- налаштування ---------- */
+const GFX_UI = {
+  preset: [['auto', 'Авто'], ['low', 'Низька'], ['med', 'Середня'], ['high', 'Висока'], ['ultra', 'Ультра']],
+  shadows: [[0, 'Вимк.'], [1, 'Низькі'], [2, 'Високі'], [3, 'Ультра']],
+  fx: [[0, 'Низькі'], [1, 'Середні'], [2, 'Високі']],
+  fps: [[30, '30'], [60, '60'], [0, 'Без обмеж.']]
+};
+const LVLN = { low: 'Низька', med: 'Середня', high: 'Висока', ultra: 'Ультра' };
+function seg(id, key, opts){
+  const box = $(id); box.innerHTML = '';
+  const g = gfx();
+  opts.forEach(([v, t]) => { const b = document.createElement('button'); b.className = 'segb' + ((key === 'preset' ? P.set.gfx.preset : g[key]) === v ? ' on' : ''); b.textContent = t;
+    b.onclick = () => { if (key === 'preset') { if (v === 'auto') P.set.gfx = Object.assign({}, GFX_PRESETS[DEV.lvl], { preset: 'auto', fpsMeter: P.set.gfx.fpsMeter }); else P.set.gfx = Object.assign({}, GFX_PRESETS[v], { preset: v, fpsMeter: P.set.gfx.fpsMeter }); saveP(); syncQuality(); drawSet(); applyLive(); } else setG(key, v); };
+    box.appendChild(b); });
+}
+function setG(key, v){ const g = Object.assign({}, gfx()); g[key] = v; if (key !== 'fpsMeter') g.preset = 'custom'; P.set.gfx = g; saveP(); syncQuality(); drawSet(); applyLive(); }
+function applyLive(){ const g = gfx(); window.RINO_GFX = g; if (game && game.applyGfx) game.applyGfx(g); if (window.__menuScene) window.__menuScene.applyGfx && window.__menuScene.applyGfx(g); }
+function drawGfx(){
+  const g = gfx();
+  seg('gPreset', 'preset', GFX_UI.preset); seg('gShadows', 'shadows', GFX_UI.shadows); seg('gFx', 'fx', GFX_UI.fx); seg('gFps', 'fps', GFX_UI.fps);
+  $('gRes').value = g.res; $('gResV').textContent = Math.round(g.res * 100) + '%';
+  $('gDist').value = g.dist; $('gDistV').textContent = Math.round(g.dist * 100) + '%';
+  $('gTrees').value = g.trees; $('gTreesV').textContent = Math.round(g.trees * 100) + '%';
+  $('gGrass').classList.toggle('on', !!g.grass); $('gAa').classList.toggle('on', !!g.aa); $('gBg').classList.toggle('on', !!g.bg3d); $('gClouds').classList.toggle('on', !!g.clouds); $('gFpsM').classList.toggle('on', !!P.set.gfx.fpsMeter);
+  $('gInfo').textContent = 'Пристрій: ' + (touch ? 'телефон/планшет' : 'комп\'ютер') + ' · ' + DEV.cores + ' ядер' + (DEV.gpu ? ' · ' + DEV.gpu : '') + ' → рекомендовано «' + LVLN[DEV.lvl] + '»' + (P.set.gfx.preset === 'custom' ? ' · зараз: власні' : '');
+}
+document.querySelectorAll('#setM .stab').forEach(b => b.onclick = () => { document.querySelectorAll('#setM .stab').forEach(x => x.classList.toggle('on', x === b)); document.querySelectorAll('#setM .spage').forEach(pg => pg.hidden = pg.dataset.p !== b.dataset.p); });
+$('gRes').oninput = e => setG('res', +e.target.value);
+$('gDist').oninput = e => setG('dist', +e.target.value);
+$('gTrees').oninput = e => setG('trees', +e.target.value);
+$('gGrass').onclick = () => setG('grass', !gfx().grass);
+$('gAa').onclick = () => setG('aa', !gfx().aa);
+$('gBg').onclick = () => setG('bg3d', !gfx().bg3d);
+$('gClouds').onclick = () => setG('clouds', !gfx().clouds);
+$('gFpsM').onclick = () => { P.set.gfx.fpsMeter = !P.set.gfx.fpsMeter; saveP(); syncQuality(); drawSet(); applyLive(); };
 function drawSet(){
+  drawGfx();
   $('sKc').classList.toggle('on', P.set.killcam !== false);
-  $('sSens').value = P.set.sens; $('sInv').classList.toggle('on', P.set.invert); $('sQ').classList.toggle('on', P.set.quality === 'high');
+  $('sSens').value = P.set.sens; $('sInv').classList.toggle('on', P.set.invert); 
   $('sSnd').classList.toggle('on', P.set.sound); $('sMus').classList.toggle('on', P.set.music);
   $('sCode').textContent = 'Код гравця: ' + (Acc.me ? Acc.me.id : '—');
 }
 $('setBtn').onclick = () => { drawSet(); $('setM').hidden = false; };
 $('sSens').oninput = e => { P.set.sens = +e.target.value; saveP(); };
 $('sInv').onclick = () => { P.set.invert = !P.set.invert; saveP(); drawSet(); };
-$('sQ').onclick = () => { P.set.quality = P.set.quality === 'high' ? 'low' : 'high'; saveP(); drawSet(); };
+
 $('sSnd').onclick = () => { P.set.sound = !P.set.sound; sfx.setOn(P.set.sound); musicOn(P.set.sound); saveP(); drawSet(); };
 $('sMus').onclick = () => { P.set.music = !P.set.music; musicOn(P.set.music); saveP(); drawSet(); };
 $('sClose').onclick = () => $('setM').hidden = true;

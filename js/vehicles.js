@@ -95,7 +95,7 @@ function mats(){
   const T = tex();
   const std = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.78, metalness: 0.22, vertexColors: true }, o));
   const ns = k => new THREE.Vector2(k, k);
-  return {
+  const M = {
     camo: std({ color: 0xffffff, map: T.camo, normalMap: T.normal, normalScale: ns(0.7), roughness: 0.82 }),
     olive: std({ color: 0x66744b, map: T.paint, normalMap: T.normal, normalScale: ns(0.5) }),
     dark: std({ color: 0x3c3e36, map: T.paint, roughness: 0.7, metalness: 0.4 }),
@@ -118,6 +118,8 @@ function mats(){
     wood: std({ color: 0x9a8f80, map: T.wood, roughness: 0.95, metalness: 0 }),
     white: new THREE.MeshStandardMaterial({ map: window.Look.tex.z, transparent: true, roughness: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, vertexColors: true })
   };
+  for (const k of Object.keys(M)) M[k].name = k;
+  return M;
 }
 
 /* ---------- примітиви ---------- */
@@ -129,7 +131,7 @@ function E(p, pts, depth, m, x, y, z){
   const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 1 }); g.translate(0, 0, -depth / 2); uvScale(g, 0.3, 0.3);
   const o = new THREE.Mesh(g, m); o.position.set(x || 0, y || 0, z || 0); p.add(o); return o;
 }
-function lathe(p, prof, m, seg, sx, sz, x, y, z){ const g = new THREE.LatheGeometry(prof.map(q => new THREE.Vector2(q[0], q[1])), seg || 20); const o = new THREE.Mesh(g, m); o.scale.set(sx || 1, 1, sz || 1); o.position.set(x || 0, y || 0, z || 0); p.add(o); return o; }
+function lathe(p, prof, m, seg, sx, sz, x, y, z){ if (prof[0][1] > prof[prof.length - 1][1]) prof = prof.slice().reverse(); /* профіль знизу вгору — інакше поверхня вивернута */ const g = new THREE.LatheGeometry(prof.map(q => new THREE.Vector2(q[0], q[1])), seg || 20); const o = new THREE.Mesh(g, m); o.scale.set(sx || 1, 1, sz || 1); o.position.set(x || 0, y || 0, z || 0); p.add(o); return o; }
 function Z(p, M, x, y, z, s, side){ const o = new THREE.Mesh(new THREE.PlaneGeometry(s, s), M.white); o.position.set(x, y, z); o.rotation.y = side > 0 ? 0 : Math.PI; p.add(o); }
 /* протидроновий «мангал»: стійки + сітка зверху (+ козирок спереду) */
 function cage(p, M, x, y, z, w, d, h, visor){
@@ -502,8 +504,140 @@ BUILD.fuel = M => {
 
 /* ---------- кеш прототипів і копії ---------- */
 const PROTO = {};
+/* ================= КАРТИ ОСВІТЛЕННЯ (UV1) =================
+   Детермінована розгортка всієї машини в один атлас: кожна плоска грань (пара трикутників) або трикутник —
+   окремий острів, упакований полицями. Той самий код працює і в грі, і при експорті в Blender, тому
+   запечені в Blender текстури (AO + кривизна) лягають точно, а важкі моделі завантажувати не треба. */
+function lightmapUV(root, A){
+  A = A || 1024; const PAD = 3;
+  const charts = [], tmp = new V3(), n = new V3(), e1 = new V3(), e2 = new V3();
+  const meshes = []; root.traverse(o => { if (o.isMesh) meshes.push(o); });
+  for (const m of meshes) {
+    const g = m.geometry, P = g.attributes.position, cnt = P.count, uv1 = new Float32Array(cnt * 2);
+    g.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2)); g.userData.lm = true;
+    const sc = new V3(); m.getWorldScale(sc); const k = Math.max(sc.x, sc.y, sc.z) || 1;
+    const V = i => new V3(P.getX(i), P.getY(i), P.getZ(i));
+    for (let t = 0; t < cnt / 3; t++) {
+      const a = V(t * 3), b = V(t * 3 + 1), c = V(t * 3 + 2);
+      n.copy(e1.subVectors(b, a)).cross(e2.subVectors(c, a)); const area = n.length(); if (area < 1e-9) { charts.push({ m, ids: [t * 3, t * 3 + 1, t * 3 + 2], u: [0, 0, 0], v: [0, 0, 0], w: 0.001, h: 0.001, uv1 }); continue; }
+      n.divideScalar(area);
+      let ids = [t * 3, t * 3 + 1, t * 3 + 2];
+      if (t + 1 < cnt / 3) { // пара копланарних трикутників зі спільним ребром — квад
+        const a2 = V(t * 3 + 3), b2 = V(t * 3 + 4), c2 = V(t * 3 + 5), n2 = new V3().subVectors(b2, a2).cross(new V3().subVectors(c2, a2));
+        const l2 = n2.length();
+        if (l2 > 1e-9 && n2.divideScalar(l2).dot(n) > 0.999) {
+          let shared = 0; for (const p of [a2, b2, c2]) if (p.distanceToSquared(a) < 1e-10 || p.distanceToSquared(b) < 1e-10 || p.distanceToSquared(c) < 1e-10) shared++;
+          if (shared === 2) { ids = ids.concat([t * 3 + 3, t * 3 + 4, t * 3 + 5]); t++; }
+        }
+      }
+      const U = e1.clone().normalize(), Vv = new V3().crossVectors(n, U);
+      const us = ids.map(i => V(i).dot(U) * k), vs = ids.map(i => V(i).dot(Vv) * k);
+      const u0 = Math.min(...us), v0 = Math.min(...vs);
+      charts.push({ ids, u: us.map(x => x - u0), v: vs.map(x => x - v0), w: Math.max(...us) - u0, h: Math.max(...vs) - v0, uv1 });
+    }
+  }
+  /* щільність текселів: підбираємо, щоб усе влізло */
+  let area = 0; charts.forEach(c => { area += (c.w + 0.02) * (c.h + 0.02); });
+  let d = Math.sqrt(A * A * 0.55 / Math.max(area, 1e-6));
+  const order = charts.map((c, i) => i).sort((i, j) => (charts[j].h - charts[i].h) || (charts[j].w - charts[i].w) || (i - j));
+  for (let tries = 0; tries < 40; tries++) {
+    let x = 0, y = 0, rowH = 0, ok = true;
+    for (const i of order) {
+      const c = charts[i], w = Math.max(1, Math.ceil(c.w * d)) + PAD * 2, h = Math.max(1, Math.ceil(c.h * d)) + PAD * 2;
+      if (x + w > A) { x = 0; y += rowH; rowH = 0; }
+      if (y + h > A) { ok = false; break; }
+      c.px = x; c.py = y; x += w; rowH = Math.max(rowH, h);
+    }
+    if (ok) break; d *= 0.93;
+  }
+  for (const c of charts) c.ids.forEach((id, j) => { c.uv1[id * 2] = (c.px + PAD + c.u[j] * d) / A; c.uv1[id * 2 + 1] = (c.py + PAD + c.v[j] * d) / A; });
+  return { density: d, charts: charts.length };
+}
+/* запечені в Blender карти: R — затінення (AO), G — кривизна ребер (злам фарби) */
+const AO_TEX = {};
+function bakedTex(type){
+  const src = window.RINO_AO && window.RINO_AO[type]; if (!src) return null;
+  if (AO_TEX[type]) return AO_TEX[type];
+  const img = new Image(), t = new THREE.Texture(img); t.flipY = false; t.channel = 1; t.colorSpace = THREE.NoColorSpace;
+  img.onload = () => { t.needsUpdate = true; }; img.src = src; AO_TEX[type] = t; return t;
+}
+function applyBaked(mat, tex){
+  if (!tex || !mat.isMeshStandardMaterial || mat.transparent && !mat.alphaTest) return;
+  mat.aoMap = tex; mat.aoMapIntensity = 1;
+  mat.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+#ifdef USE_AOMAP
+  vec4 bk = texture2D( aoMap, vAoMapUv );
+  float edgeW = smoothstep( 0.18, 0.75, bk.g );
+  diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * 0.55 + vec3( 0.30, 0.28, 0.24 ), edgeW * 0.55 );
+  diffuseColor.rgb *= mix( 0.62, 1.0, bk.r );
+#endif`);
+  };
+  mat.customProgramCacheKey = () => 'baked1';
+  mat.needsUpdate = true;
+}
+/* ===== готові моделі (Sketchfab → Blender → js/vehicles_models.js) ===== */
+const GLB_MAT = {}; let ZMAT = null;
+function glbMaterial(type, src){
+  if (GLB_MAT[type]) return GLB_MAT[type];
+  const img = new Image(), t = new THREE.Texture(img); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4;
+  img.onload = () => { t.needsUpdate = true; }; img.src = src.img;
+  const m = new THREE.MeshStandardMaterial({ map: t, vertexColors: true, roughness: 0.82, metalness: 0.12, side: THREE.DoubleSide });
+  m.name = 'hot'; m.userData.glb = true; m.shadowSide = THREE.BackSide; // без «смугастих» самотіней (shadow acne)
+  return GLB_MAT[type] = m;
+}
+function glbProto(type){
+  const src = window.RINO_MODELS[type];
+  if (!src._buf) { const b = atob(src.bin), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); src._buf = u.buffer; }
+  const buf = src._buf, mat = glbMaterial(type, src), byName = {};
+  const air = type === 'shahed' || type === 'heli';
+  const ord = src.nodes.slice().sort((a, b) => (a.par ? 1 : 0) - (b.par ? 1 : 0));
+  for (const n of ord) {
+    const q = new Int16Array(buf, n.p, n.vc * 3), nn = new Int8Array(buf, n.n, n.vc * 4), uu = new Uint16Array(buf, n.u, n.vc * 2);
+    const P = new Float32Array(n.vc * 3), N = new Float32Array(n.vc * 3), U = new Float32Array(n.vc * 2), C = new Float32Array(n.vc * 3);
+    const yOff = n.t[1] + (n.par ? byName[n.par].position.y : 0);
+    for (let i = 0; i < n.vc; i++) {
+      for (let k = 0; k < 3; k++) { P[i * 3 + k] = n.mn[k] + (q[i * 3 + k] + 32768) / 65535 * n.sz[k]; N[i * 3 + k] = nn[i * 4 + k] / 127; }
+      U[i * 2] = uu[i * 2] / 65535; U[i * 2 + 1] = uu[i * 2 + 1] / 65535;
+      /* бруд знизу і пил зверху — як у процедурної техніки */
+      const y = P[i * 3 + 1] + yOff, px = P[i * 3] + n.t[0], pz = P[i * 3 + 2] + n.t[2], ny = N[i * 3 + 1];
+      const wob = Math.sin(px * 3.1 + pz * 1.7) * 0.12 + Math.sin(px * 7.3 - pz * 4.1) * 0.06;
+      const mud = air ? 0 : Math.max(0, Math.min(1, (1.1 + wob - y) / 1.0)) * 0.6, dust = air ? 0 : Math.max(0, ny - 0.6) * 0.25;
+      let r = 1 + (0.66 - 1) * mud, g = 1 + (0.56 - 1) * mud, b = 1 + (0.42 - 1) * mud;
+      C[i * 3] = r + (1.12 - r) * dust; C[i * 3 + 1] = g + (1.06 - g) * dust; C[i * 3 + 2] = b + (0.92 - b) * dust;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(U, 2)); geo.setAttribute('color', new THREE.BufferAttribute(C, 3));
+    geo.setIndex(new THREE.BufferAttribute(n.i32 ? new Uint32Array(buf, n.i, n.ic).slice() : new Uint16Array(buf, n.i, n.ic).slice(), 1));
+    geo.computeBoundingSphere(); geo.userData.keep = true;
+    const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = true; mesh.receiveShadow = true;
+    const grp = new THREE.Group(); grp.add(mesh); grp.position.fromArray(n.t); grp.name = n.name;
+    byName[n.name] = grp;
+  }
+  const g = new THREE.Group(), M = mats();
+  /* розпізнавальні «Z» на бортах ворожої техніки */
+  const ZS = { tank: [0.1, 0.55, 1.0], bmp: [0.0, 0.6, 0.9], btr: [-0.15, 0.62, 1.0], tigr: [-0.25, 0.55, 0.75], truck: [0.25, 0.52, 0.8], mlrs: [0.28, 0.5, 0.8], msta: [-0.05, 0.6, 1.0], sam: [0.15, 0.58, 0.95] };
+  if (ZS[type] && byName.H) {
+    const zm = ZMAT || (ZMAT = new THREE.MeshStandardMaterial({ map: window.Look.tex.z, transparent: true, roughness: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+    const mesh = byName.H.children[0], pa = mesh.geometry.attributes.position.array;
+    let x0 = 1e9, x1 = -1e9, y1 = -1e9; for (let i = 0; i < pa.length; i += 3) { x0 = Math.min(x0, pa[i]); x1 = Math.max(x1, pa[i]); y1 = Math.max(y1, pa[i + 1]); }
+    const [fx, fy, sz] = ZS[type], cx = (x0 + x1) / 2 + fx * (x1 - x0), cy = Math.min(fy * y1, 2.2);
+    for (const side of [-1, 1]) {
+      let zz = 0; for (let i = 0; i < pa.length; i += 3) if (Math.abs(pa[i] - cx) < sz * 0.5 && Math.abs(pa[i + 1] - cy) < sz * 0.5 && pa[i + 2] * side > zz) zz = pa[i + 2] * side;
+      if (zz < 0.5) continue;
+      const o = new THREE.Mesh(new THREE.PlaneGeometry(sz, sz), zm); o.position.set(cx, cy, side * (zz + 0.03)); o.rotation.y = side > 0 ? 0 : Math.PI; byName.H.add(o);
+    }
+  }
+  g.add(byName.H || new THREE.Group());
+  let tur = null, rd = null, extra = [];
+  if (byName.T) { tur = byName.T; g.add(tur); if (byName.RD) { rd = byName.RD; tur.add(rd); } }
+  for (const nm of ['wingL', 'wingR', 'engine', 'prop', 'tail', 'trotor', 'rotor']) if (byName[nm]) { g.add(byName[nm]); extra.push([nm, g.children.length - 1]); }
+  return PROTO[type] = { g, M, tur, rd, extra, glb: true };
+}
 function proto(type){
   if (PROTO[type]) return PROTO[type];
+  if (window.RINO_MODELS && window.RINO_MODELS[type] && !window.RINO_EXPORT) return glbProto(type);
   const M = mats(), parts = BUILD[type](M);
   const g = new THREE.Group(), hull = merge(parts.H); g.add(hull);
   let tur = null, rd = null;
@@ -519,6 +653,7 @@ function proto(type){
     const mg = merge(grp, pp.y); mg.position.copy(pp); mg.rotation.copy(rr); g.add(mg); extra.push([nm, g.children.length - 1]);
   }
   PROTO[type] = { g, M, tur, rd, extra };
+  if (window.RINO_AO && window.RINO_AO[type] || window.RINO_EXPORT) { g.updateMatrixWorld(true); lightmapUV(g, 1024); }
   return PROTO[type];
 }
 function make(type){
@@ -528,6 +663,7 @@ function make(type){
   const kids = g.children;
   g.userData.vehicle = type;
   if (P.extra) P.extra.forEach(([nm, i]) => { g.userData[nm] = g.children[i]; g.children[i].userData.part = nm; });
+  const bt = bakedTex(type); if (bt) g.traverse(o => { if (o.isMesh && o.geometry.attributes.uv1) applyBaked(o.material, bt); });
   if (P.tur) g.userData.turret = kids[1];
   if (P.rd) g.userData.radar = kids[1].children[kids[1].children.length - 1];
   return { g, hot };
@@ -537,11 +673,20 @@ function make(type){
    обгорілий корпус із жаром, що тліє; «Град» — розліт власних ракет; легкі машини перекидає.
    ctx: { scene, height(x,z), smoke(p,size), fire(p,size,vy), pop(p,loud), burn(p,life), thermal, low } */
 const DEB = {};
+/* рваний уламок: вершини зміщуються за хешем позиції (без розривів на швах), лист броні гнеться */
+function shard(g, amp, seed){
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), h = k => { const v = Math.sin((Math.round(x * 97) * 12.9898 + Math.round(y * 97) * 78.233 + Math.round(z * 97) * 37.719 + seed * 11 + k * 5.1)) * 43758.5453; return v - Math.floor(v) - 0.5; };
+    p.setXYZ(i, x + h(1) * amp, y + h(2) * amp + Math.sin(x * 4 + seed) * amp * 0.8, z + h(3) * amp);
+  }
+  g.computeVertexNormals(); return g;
+}
 function debrisKit(){
   if (DEB.g) return DEB;
   const col = g => { const n = g.attributes.position.count, a = new Float32Array(n * 3).fill(1); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.userData.keep = true; return g; };
   DEB.g = {
-    plate: col(new THREE.BoxGeometry(0.7, 0.06, 0.55)), chunk: col(new THREE.BoxGeometry(0.4, 0.32, 0.45)), panel: col(new THREE.BoxGeometry(1.1, 0.05, 0.42)),
+    plate: col(shard(new THREE.BoxGeometry(0.7, 0.06, 0.55, 4, 1, 3), 0.09, 1)), chunk: col(shard(new THREE.IcosahedronGeometry(0.26, 0), 0.1, 2)), panel: col(shard(new THREE.BoxGeometry(1.1, 0.05, 0.42, 5, 1, 2), 0.12, 3)),
     wheel: col(new THREE.CylinderGeometry(0.38, 0.38, 0.22, 14).rotateX(Math.PI / 2)), tire: col(new THREE.CylinderGeometry(0.58, 0.58, 0.42, 16).rotateX(Math.PI / 2)),
     link: col(new THREE.BoxGeometry(0.17, 0.07, 0.56)), rocket: col(new THREE.CylinderGeometry(0.06, 0.06, 1.9, 6).rotateZ(Math.PI / 2)),
     hatch: col(new THREE.CylinderGeometry(0.34, 0.34, 0.06, 12))
@@ -552,6 +697,8 @@ function debrisKit(){
 function charMaterial(m, thermal){
   const T = tex();
   if (m.transparent && !m.alphaTest) { m.opacity *= 0.25; m.color.setRGB(0.2, 0.18, 0.16); return; }
+  if (m.userData.glb) { m.color.setRGB(0.3, 0.27, 0.25); m.roughness = 1; m.metalness = 0.1;
+    m.emissive.setHex(thermal ? 0xffffff : 0xff4410); m.emissiveMap = T.embers; m.emissiveIntensity = thermal ? 1.2 : 0.9; m.needsUpdate = true; return; }
   const painted = m.map === T.camo || m.map === T.paint;
   if (painted) { m.map = T.burnt; m.color.setRGB(0.95, 0.92, 0.9); }
   else m.color.multiplyScalar(0.22);
@@ -720,5 +867,5 @@ class Wreck {
   }
 }
 function wreck(t, ctx){ return new Wreck(t, ctx); }
-window.Vehicles = { make, wreck, has: t => !!BUILD[t], types: Object.keys(BUILD), tex };
+window.Vehicles = { make, wreck, has: t => !!BUILD[t], types: Object.keys(BUILD), tex, proto, lightmapUV };
 })();

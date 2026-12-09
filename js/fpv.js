@@ -52,8 +52,26 @@ function radialTex(stops, size){
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 const TEX = {};
+/* клубчасті текстури вогню/диму на шумі (замість гладких кружечків) */
+function puffTex(seed, palette, size){
+  const S = size || 128, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d'), img = g.createImageData(S, S), d = img.data;
+  const R = rng(seed), grid = []; for (let i = 0; i < 4; i++) { const n = 4 << i, a = []; for (let k = 0; k < (n + 1) * (n + 1); k++) a.push(R()); grid.push([n, a]); }
+  const noise = (u, v) => { let t = 0, amp = 0.5, n2 = 0; for (const [n, a] of grid) { const x = u * n, y = v * n, xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, q = (i, j) => a[Math.min(n, yi + j) * (n + 1) + Math.min(n, xi + i)]; const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy); t += amp * ((q(0, 0) * (1 - sx) + q(1, 0) * sx) * (1 - sy) + (q(0, 1) * (1 - sx) + q(1, 1) * sx) * sy); n2 += amp; amp *= 0.55; } return t / n2; };
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const u = x / S, v = y / S, dx = u - 0.5, dy = v - 0.5, r = Math.sqrt(dx * dx + dy * dy) * 2;
+    const n = noise(u, v), edge = Math.max(0, 1 - r * (0.75 + n * 0.6)), a = Math.pow(edge, 0.9) * (0.55 + n * 0.75);
+    const col = palette(n, r, a), i = (y * S + x) * 4;
+    d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = Math.max(0, Math.min(255, a * col[3]));
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 function texInit(){
   if (TEX.fire) return;
+  TEX.fireV = [1, 2, 3].map(k => puffTex(k * 17, (n, r) => [255, 120 + 135 * Math.max(0, 1 - r * 1.2) * (0.6 + n * 0.4), 40 + 180 * Math.max(0, 0.6 - r) * n, 255]));
+  TEX.smokeV = [4, 5, 6].map(k => puffTex(k * 23, (n) => { const v = 70 + n * 70; return [v, v * 0.97, v * 0.93, 235]; }));
+  TEX.dustV = [7, 8].map(k => puffTex(k * 29, (n) => [150 + n * 40, 125 + n * 35, 95 + n * 25, 215]));
   TEX.fire = radialTex([[0, 'rgba(255,255,220,1)'], [0.25, 'rgba(255,200,80,1)'], [0.55, 'rgba(255,90,20,.7)'], [1, 'rgba(120,20,0,0)']]);
   TEX.smoke = radialTex([[0, 'rgba(90,90,90,.85)'], [0.5, 'rgba(70,70,70,.45)'], [1, 'rgba(60,60,60,0)']]);
   TEX.dust = radialTex([[0, 'rgba(150,130,100,.8)'], [0.6, 'rgba(130,115,90,.35)'], [1, 'rgba(120,100,80,0)']]);
@@ -87,9 +105,11 @@ class World {
     this.craters = [];
     for (let i = 0; i < (m.craters || 70); i++) this.craters.push({ x: (r() - 0.5) * 1000, z: (r() - 0.5) * 1000, rad: 2.5 + r() * 4.5 });
     this.cityPlans.forEach(P => P.craters.forEach(c => this.craters.push(c)));
-    this.fields = [];
-    for (let i = 0; i < (m.noFields ? 0 : m.fieldsN != null ? m.fieldsN : 16); i++) this.fields.push({ x: (r() - 0.5) * 900, z: (r() - 0.5) * 900, w: 60 + r() * 120, h: 50 + r() * 110, a: r() * Math.PI, c: r() < 0.5 });
     this.trees = []; this.grid = new Map(); this.boxes = []; this.wires = [];
+    /* ландшафт «як на Донбасі»: поля з лісосмугами, балки, терикони, ставки, сліди війни */
+    this.dz = (window.Donbas && !m.noDonbas) ? new window.Donbas.Land(this) : null;
+    this.fields = [];
+    if (!this.dz) for (let i = 0; i < (m.noFields ? 0 : m.fieldsN != null ? m.fieldsN : 16); i++) this.fields.push({ x: (r() - 0.5) * 900, z: (r() - 0.5) * 900, w: 60 + r() * 120, h: 50 + r() * 110, a: r() * Math.PI, c: r() < 0.5 });
     this.build();
   }
   lowH(x, z){ return (fbm(x / 260, z / 260, this.seed) - 0.5) * 46 * (this.m.hilly || 1); }
@@ -104,6 +124,7 @@ class World {
   waterY(x, z){ return this.lowH(x, z) - 1.3; }
   height(x, z){
     let h = this.lowH(x, z) + (fbm(x / 70, z / 70, this.seed + 5) - 0.5) * 7 * Math.min(1.3, (this.m.hilly || 1) + 0.3);
+    if (this.dz) h = this.dz.carve(x, z, h);
     const rd = this.roadDist(x, z);
     if (rd < 16) h = lerp(h, this.lowH(x, z), smooth(16, 6, rd));
     if (this.rails.length) { const d = this.polyDist(this.rails, x, z); if (d < 14) h = lerp(h, this.lowH(x, z) + 0.6, smooth(14, 4, d)); }
@@ -123,14 +144,14 @@ class World {
   build(){
     const E = this.env, g = E.g, seed = this.seed;
     /* земля */
-    const S = 1400, N = 210, geo = new THREE.PlaneGeometry(S, S, N, N); geo.rotateX(-Math.PI / 2);
+    const S = 1400, N = this.dz ? 250 : 210, geo = new THREE.PlaneGeometry(S, S, N, N); geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position, colors = new Float32Array(pos.count * 3);
     const cA = col(g.a), cB = col(g.b), cF1 = col(g.f1), cF2 = col(g.f2), cD = col(g.dirt), cC = col(g.crater), tmp = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i), h = this.height(x, z);
       pos.setY(i, h);
       tmp.copy(cA).lerp(cB, fbm(x / 90, z / 90, seed + 9));
-      const fi = this.inField(x, z);
+      const fi = this.dz ? (this.dz.paint(x, z, tmp, E), null) : this.inField(x, z);
       if (fi) { tmp.copy(fi.f.c ? cF1 : cF2); tmp.offsetHSL(0, 0, Math.sin(fi.lz * 0.9) * 0.025); }
       const rd = this.roadDist(x, z);
       const RW = this.m.roadW || 5.5; if (rd < RW) tmp.lerp(cD, smooth(RW, RW * 0.45, rd));
@@ -226,7 +247,9 @@ class World {
     const cand = [];
     for (let x = -560; x < 560; x += 8) for (let z = -560; z < 560; z += 8) {
       const jx = x + (hash2(x, z, seed + 1) - 0.5) * 7, jz = z + (hash2(x, z, seed + 2) - 0.5) * 7;
-      const fo = this.m.forest || 1; let p = fbm(jx / 170, jz / 170, seed + 3) > 0.57 - (fo - 1) * 0.06 ? Math.min(0.85, 0.55 * fo) : 0.018 * fo;
+      const fo = this.m.forest || 1; const dzT = this.dz ? 0.06 : 0;
+      let p = fbm(jx / 170, jz / 170, seed + 3) > 0.57 + dzT - (fo - 1) * 0.06 ? Math.min(0.85, 0.55 * fo) : (this.dz ? 0.004 : 0.018) * fo;
+      if (this.dz) { const bd = this.dz.balkaDist(jx, jz); if (bd < 0.75) p = Math.max(p, 0.5 * (1 - bd)); if (this.dz.onHeap(jx, jz, 0.85) || this.dz.inPond(jx, jz, 3)) continue; }
       for (const f of forced) if (Math.hypot(jx - f[0], jz - f[1]) < f[2]) p = 0.6;
       if (hash2(x, z, seed + 4) > p) continue;
       if (this.roadDist(jx, jz) < 8 || this.inField(jx, jz)) continue;
@@ -236,17 +259,59 @@ class World {
       if (this.flat.some(f => Math.hypot(jx - f.x, jz - f.z) < f.r + 5)) continue;
       if (this.boxes.some(b => jx > b.x0 - 3 && jx < b.x1 + 3 && jz > b.z0 - 3 && jz < b.z1 + 3)) continue;
       cand.push([jx, jz]);
-      if (cand.length > 3400) break;
+      if (cand.length > (this.dz ? 1600 : 3400) * (this.m.treesK || 1)) break;
     }
-    const nT = cand.length, L = window.Look;
+    /* лісосмуги (живі та посічені) */
+    let deadList = [];
+    if (this.dz) {
+      const ok = (x, z) => !(this.roadDist(x, z) < 7 || (this.rivers.length && this.bank(x, z) < 6) || (this.rails.length && this.polyDist(this.rails, x, z) < 8) || (this.trenches.length && this.polyDist(this.trenches, x, z) < 4) || this.flat.some(f => Math.hypot(x - f.x, z - f.z) < f.r + 4) || this.boxes.some(b => x > b.x0 - 3 && x < b.x1 + 3 && z > b.z0 - 3 && z < b.z1 + 3) || this.dz.onHeap(x, z, 0.85) || this.dz.inPond(x, z, 3));
+      const lt = this.dz.lineTrees(Math.round(4600 * (this.m.treesK || (this.m.quality === 'high' ? 1 : 0.55))), ok);
+      lt.forEach(t => (t[2] ? deadList : cand).push([t[0], t[1], 1]));
+    }
+    const L = window.Look;
     if (!L.geo) L.geo = { trunk: L.trunkGeo(), pine: L.pineGeo(), leaf: L.leafGeo() };
+    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), SC = new V3(), P = new V3(), C = new THREE.Color();
+    if (window.Props && window.Props.has('tree_birch') && !this.m.oldTrees) {
+      /* справжні моделі дерев: сосни (ліси), листяні й тополі (лісосмуги), голі дерева взимку й посічені */
+      const PR = window.Props, snow = !!E.snow, autumn = (this.m.env === 'autumn' || this.m.env === 'dusk');
+      const pick = (line, h) => {
+        if (line) return snow ? (h < 0.6 ? 'wtree3' : h < 0.8 ? 'wtree1' : 'wtree2') : (h < 0.62 ? 'tree_birch' : h < 0.82 ? 'poplar' : h < 0.92 ? 'bush1' : 'tree_card2');
+        return h < 0.22 ? 'tree_card1' : h < 0.42 ? 'tree_card3' : h < 0.56 ? 'tree_oak' : h < 0.68 ? 'tree_wide' : h < 0.78 ? 'tree_small' : snow ? 'wtree3' : 'tree_birch';
+      };
+      const lists = {};
+      cand.forEach(([x, z, line], i) => { const t = pick(line, hash2(i, 5, seed)); (lists[t] = lists[t] || []).push([x, z, i]); });
+      deadList.forEach(([x, z], i) => (lists.__dead = lists.__dead || []).push([x, z, i]));
+      const leafCol = (i) => { C.setHex(snow ? 0x8a8a80 : hash2(i, 19, seed) < 0.5 ? E.t.leaf : E.t.leaf2).multiplyScalar(snow ? 1 : 1.9).offsetHSL(0, 0, (hash2(i, 13, seed) - 0.5) * 0.08); if (autumn && hash2(i, 21, seed) < 0.35) C.offsetHSL(-0.03, 0.1, 0.03); return C; };
+      for (const [type, list] of Object.entries(lists)) {
+        const name = type === '__dead' ? 'wtree3' : type, parts = PR.parts(name); if (!parts) continue;
+        const box = PR.size(name), hgt = box.max.y, rad = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) * 0.32;
+        const meshes = parts.map(p => { const im = new THREE.InstancedMesh(p.geometry, p.material, list.length); im.castShadow = true; im.receiveShadow = true; return im; });
+        list.forEach(([x, z, i], k) => {
+          const dead = type === '__dead', y = this.height(x, z);
+          const s = dead ? 0.45 + hash2(i, 23, seed) * 0.4 : (type === 'poplar' ? 0.75 : 0.8) + hash2(i, 3, seed) * 0.45;
+          Q.setFromAxisAngle(new V3(0, 1, 0), hash2(i, 9, seed) * 6.28); SC.set(s, s * (0.9 + hash2(i, 11, seed) * 0.25), s); P.set(x, y - 0.15, z);
+          M.compose(P, Q, SC);
+          meshes.forEach((im, pi) => { im.setMatrixAt(k, M); if (parts[pi].material.userData.leaf) im.setColorAt(k, dead ? C.setHex(0x3a332c) : leafCol(i)); else if (dead) im.setColorAt(k, C.setHex(0x4a4038)); });
+          this.trees.push({ x, z, r: Math.max(0.5, rad * s), h: y + hgt * s * 0.95 }); this.addGrid(this.trees.length - 1);
+        });
+        meshes.forEach(im => { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; this.group.add(im); });
+      }
+      /* повалені стовбури біля посічених смуг */
+      if (deadList.length && PR.has('log')) {
+        const lp = PR.parts('log'), n = Math.min(160, Math.floor(deadList.length / 3)), ims = lp.map(p => new THREE.InstancedMesh(p.geometry, p.material, n));
+        for (let k = 0; k < n; k++) { const [x, z] = deadList[(k * 3) % deadList.length]; const s = 0.5 + hash2(k, 51, seed) * 0.5; Q.setFromAxisAngle(new V3(0, 1, 0), hash2(k, 53, seed) * 6.28); SC.set(s, s, s); P.set(x + 2, this.height(x + 2, z) - 0.1, z); M.compose(P, Q, SC); ims.forEach(im => im.setMatrixAt(k, M)); }
+        ims.forEach(im => { im.castShadow = im.receiveShadow = true; im.instanceMatrix.needsUpdate = true; this.group.add(im); });
+      }
+      this.details();
+      return;
+    }
+    const nT = cand.length;
     const trunks = new THREE.InstancedMesh(L.geo.trunk, new THREE.MeshLambertMaterial({ color: E.t.trunk, map: LT.bark }), nT);
     const pines = new THREE.InstancedMesh(L.geo.pine, new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }), nT);
     const leafs = new THREE.InstancedMesh(L.geo.leaf, new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }), nT);
-    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), SC = new V3(), P = new V3(), C = new THREE.Color();
     let np = 0, nl = 0;
-    cand.forEach(([x, z], i) => {
-      const y = this.height(x, z), s = 0.8 + hash2(i, 3, seed) * 0.7, pine = hash2(i, 5, seed) < (E.snow ? 0.8 : 0.55);
+    cand.forEach(([x, z, line], i) => {
+      const y = this.height(x, z), s = (line ? 0.85 : 0.8) + hash2(i, 3, seed) * 0.7, pine = hash2(i, 5, seed) < (line ? 0.1 : E.snow ? 0.8 : 0.55);
       Q.setFromAxisAngle(new V3(0, 1, 0), hash2(i, 9, seed) * 6.28); SC.set(s, s * (0.9 + hash2(i, 11, seed) * 0.3), s); P.set(x, y - 0.2, z);
       M.compose(P, Q, SC); trunks.setMatrixAt(i, M);
       if (pine) { pines.setMatrixAt(np, M); C.setHex(E.t.pine).offsetHSL(0, 0, (hash2(i, 13, seed) - 0.5) * 0.06); if (E.snow) C.lerp(col(0xe4ebf0), 0.06 + hash2(i, 17, seed) * 0.12); pines.setColorAt(np++, C); }
@@ -254,6 +319,17 @@ class World {
       this.trees.push({ x, z, r: 1.3 * s, h: y + 7.5 * s }); this.addGrid(this.trees.length - 1);
     });
     pines.count = np; leafs.count = nl;
+    if (deadList.length) {
+      /* посічені обстрілами дерева: голі стовбури-обрубки */
+      const dead = new THREE.InstancedMesh(L.geo.trunk, new THREE.MeshLambertMaterial({ color: E.snow ? 0x3a3530 : 0x2e2924, map: LT.bark }), deadList.length);
+      deadList.forEach(([x, z], i) => {
+        const y = this.height(x, z), s = 0.7 + hash2(i, 23, seed) * 0.5, hgt = 0.35 + hash2(i, 29, seed) * 0.9;
+        Q.setFromEuler(new THREE.Euler((hash2(i, 31, seed) - 0.5) * 0.5, hash2(i, 37, seed) * 6.28, (hash2(i, 41, seed) - 0.5) * 0.5)); SC.set(s, s * hgt, s); P.set(x, y - 0.2, z);
+        M.compose(P, Q, SC); dead.setMatrixAt(i, M);
+        this.trees.push({ x, z, r: 0.5 * s, h: y + 5 * s * hgt }); this.addGrid(this.trees.length - 1);
+      });
+      dead.instanceMatrix.needsUpdate = true; dead.castShadow = dead.receiveShadow = true; this.group.add(dead);
+    }
     [trunks, pines, leafs].forEach(m => { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; m.castShadow = true; m.receiveShadow = true; this.group.add(m); });
     this.details();
   }
@@ -296,9 +372,10 @@ class World {
       if (!L.geo.hedge) L.geo.hedge = L.hedgehogGeo();
       const list = [];
       for (const tr of this.trenches) for (let i = 0; i < tr.length - 1; i++) { const [ax, az] = tr[i], [bx, bz] = tr[i + 1], l = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / l, nz = (bx - ax) / l; for (let k = 6; k < l; k += 9) list.push([ax + (bx - ax) * k / l + nx * 9, az + (bz - az) * k / l + nz * 9]); }
-      const hh = new THREE.InstancedMesh(L.geo.hedge, new THREE.MeshStandardMaterial({ color: 0x6d6a64, map: LT.rust, roughness: 0.6, metalness: 0.5, vertexColors: true }), list.length);
-      list.forEach(([x, z], i) => { Q.setFromAxisAngle(new V3(0, 1, 0), r() * 6); P.set(x, this.height(x, z) - 0.1, z); M.compose(P, Q, SC); hh.setMatrixAt(i, M); this.trees.push({ x, z, r: 1.3, h: P.y + 1.8 }); this.addGrid(this.trees.length - 1); });
-      hh.castShadow = hh.receiveShadow = true; this.group.add(hh);
+      const HP = window.Props && window.Props.has('hedgehog') ? window.Props.parts('hedgehog') : null;
+      const hhs = HP ? HP.map(p => new THREE.InstancedMesh(p.geometry, p.material, list.length)) : [new THREE.InstancedMesh(L.geo.hedge, new THREE.MeshStandardMaterial({ color: 0x6d6a64, map: LT.rust, roughness: 0.6, metalness: 0.5, vertexColors: true }), list.length)];
+      list.forEach(([x, z], i) => { Q.setFromAxisAngle(new V3(0, 1, 0), r() * 6); P.set(x, this.height(x, z) - 0.1, z); M.compose(P, Q, SC); hhs.forEach(hh => hh.setMatrixAt(i, M)); this.trees.push({ x, z, r: 1.3, h: P.y + 1.8 }); this.addGrid(this.trees.length - 1); });
+      hhs.forEach(hh => { hh.castShadow = hh.receiveShadow = true; this.group.add(hh); });
     }
     /* згоріла техніка на дорогах */
     const nw = this.m.wrecks != null ? this.m.wrecks : 5;
@@ -311,7 +388,7 @@ class World {
       this.group.add(v.g); this.trees.push({ x, z, r: 3.2, h: this.height(x, z) + 2.5 }); this.addGrid(this.trees.length - 1);
     }
     /* кущі трави (висока якість, не взимку) */
-    if (this.m.quality === 'high' && !E.snow) {
+    if ((this.m.grass != null ? this.m.grass : this.m.quality === 'high') && !E.snow) {
       if (!L.geo.tuft) L.geo.tuft = L.tuftGeo();
       const n = 7000, tu = new THREE.InstancedMesh(L.geo.tuft, new THREE.MeshLambertMaterial({ map: LT.grass, alphaTest: 0.4, vertexColors: true }), n);
       const C = new THREE.Color(); let c = 0;
@@ -324,6 +401,7 @@ class World {
       tu.count = c; tu.instanceMatrix.needsUpdate = true; tu.instanceColor.needsUpdate = true; this.group.add(tu);
       SC.set(1, 1, 1);
     }
+    if (this.dz) this.dz.decor();
   }
   tick(dt){ for (const w of (this.water || [])) if (!w.ice) { w.tx.offset.y -= dt * 0.04; w.tx.offset.x = Math.sin(performance.now() / 3000) * 0.02; } }
   addGrid(i){ const t = this.trees[i], k = Math.floor(t.x / 16) + ',' + Math.floor(t.z / 16); if (!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(i); }
@@ -338,6 +416,7 @@ class World {
     }
     for (const b of this.boxes) if (p.x > b.x0 - rad && p.x < b.x1 + rad && p.z > b.z0 - rad && p.z < b.z1 + rad && p.y < b.y1) return 'будинок';
     for (const w of this.wires) if (distPointSeg(p, w.a, w.b) < 0.7 + rad * 0.5) return 'дроти';
+    if (this.dz && this.dz.hitNet(p, rad)) return 'сітка';
     return null;
   }
   dispose(){
@@ -500,31 +579,50 @@ class Fx {
     this.debrisG = new THREE.BoxGeometry(0.4, 0.4, 0.4); this.debrisM = new THREE.MeshLambertMaterial({ color: 0x2a2620 });
   }
   sprite(tex, pos, o){
+    if (this.q < 1 && !o.must && Math.random() > this.q) return null;
     if (this.list.length > 320) { const old = this.list.shift(); this.scene.remove(old.s || old.mesh); if (old.s) old.s.material.dispose(); }
+    if (tex === TEX.fire && TEX.fireV) tex = TEX.fireV[(Math.random() * 3) | 0];
+    else if (tex === TEX.smoke && TEX.smokeV) tex = TEX.smokeV[(Math.random() * 3) | 0];
+    else if (tex === TEX.dust && TEX.dustV) tex = TEX.dustV[(Math.random() * 2) | 0];
     const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, blending: o.add ? THREE.AdditiveBlending : THREE.NormalBlending, opacity: o.op == null ? 1 : o.op, color: o.color || 0xffffff, fog: !o.add });
     const s = new THREE.Sprite(mat); s.position.copy(pos); s.scale.setScalar(o.size); s.material.rotation = Math.random() * 6.28;
     this.scene.add(s);
-    const p = { s, v: o.v || new V3(), life: o.life, age: 0, grow: o.grow || 0, op: mat.opacity, g: o.g || 0, drag: o.drag || 0 };
+    const p = { s, v: o.v || new V3(), life: o.life, age: 0, grow: o.grow || 0, op: mat.opacity, g: o.g || 0, drag: o.drag || 0, c1: o.c2 != null ? new THREE.Color(o.color || 0xffffff) : null, c2: o.c2 != null ? new THREE.Color(o.c2) : null, delay: o.delay || 0, spin: (Math.random() - 0.5) * (o.spin || 0.6) };
+    if (p.delay) s.visible = false;
     this.list.push(p); return p;
   }
   explosion(pos, big){
-    const k = big ? 1.6 : 1;
-    for (let i = 0; i < 16 * k; i++) {
-      const v = new V3(Math.random() - 0.5, Math.random() * 0.9 + 0.2, Math.random() - 0.5).normalize().multiplyScalar(4 + Math.random() * 9 * k);
-      this.sprite(TEX.fire, pos.clone().add(new V3(0, 1, 0)), { size: 3 + Math.random() * 3 * k, v, life: 0.5 + Math.random() * 0.5, grow: 6 * k, add: true, drag: 2.5 });
+    const k = big ? 1.6 : 1, up = new V3(0, 1, 0), P0 = pos.clone().add(new V3(0, 0.8, 0));
+    /* 1. спалах */
+    this.sprite(TEX.glow, P0, { size: 16 * k, life: 0.16, add: true, grow: 30 });
+    /* 2. вогняна куля: розширюється й темніє */
+    for (let i = 0; i < 12 * k; i++) {
+      const v = new V3(Math.random() - 0.5, Math.random() * 0.8 + 0.25, Math.random() - 0.5).normalize().multiplyScalar(3 + Math.random() * 6 * k);
+      this.sprite(TEX.fire, P0.clone().addScaledVector(v, 0.15), { size: 2.5 + Math.random() * 2.5 * k, v, life: 0.55 + Math.random() * 0.45, grow: 7 * k, add: true, drag: 3.2, color: 0xfff1c8, c2: 0xb3280a, spin: 2 });
+    }
+    /* 3. чорний дим, що здіймається грибом */
+    for (let i = 0; i < 14 * k; i++) {
+      const v = new V3((Math.random() - 0.5) * 3, 3 + Math.random() * 5 * k, (Math.random() - 0.5) * 3);
+      this.sprite(TEX.smoke, P0.clone().add(new V3((Math.random() - 0.5) * 2, Math.random() * 2, (Math.random() - 0.5) * 2)), { size: 3 + Math.random() * 2.5 * k, v, life: 3.5 + Math.random() * 3, grow: 2.6 + k, op: 0.9, drag: 0.7, color: 0x1e1b18, c2: 0x6e6a64, delay: 0.08 + Math.random() * 0.25 });
+    }
+    /* 4. стовп землі й пилове кільце біля землі */
+    for (let i = 0; i < 16 * k; i++) this.sprite(TEX.dust, pos.clone().add(new V3(0, 0.5, 0)), { size: 1.2 + Math.random() * 1.6, v: new V3((Math.random() - 0.5) * 9, 9 + Math.random() * 14 * k, (Math.random() - 0.5) * 9), life: 1.5 + Math.random() * 0.6, grow: 1.6, op: 0.95, g: 15, color: 0x4a3a2a, c2: 0x8a7a64 });
+    for (let i = 0; i < 14; i++) { const a = i / 14 * 6.28; this.sprite(TEX.dust, pos.clone().add(new V3(0, 0.5, 0)), { size: 3, v: new V3(Math.cos(a), 0.05, Math.sin(a)).multiplyScalar(11 + Math.random() * 7 * k), life: 1.8 + Math.random(), grow: 5, op: 0.6, drag: 2.2 }); }
+    /* 5. іскри й розпечені осколки */
+    for (let i = 0; i < 18 * k; i++) this.sprite(TEX.spark, P0.clone(), { size: 0.45 + Math.random() * 0.4, v: new V3(Math.random() - 0.5, Math.random() * 0.9 + 0.2, Math.random() - 0.5).normalize().multiplyScalar(18 + Math.random() * 22), life: 0.5 + Math.random() * 0.6, add: true, g: 18, drag: 0.6 });
+    /* 6. грудки землі й рвані уламки (не кубики) */
+    if (!this.clods) {
+      const mk = (r, a, s) => { const g = new THREE.IcosahedronGeometry(r, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), h = Math.sin(Math.round(x * 90) * 12.9 + Math.round(y * 90) * 78.2 + Math.round(z * 90) * 37.7 + s) * 43758.5; const f = 1 + (h - Math.floor(h) - 0.5) * a; p.setXYZ(i, x * f, y * f * 0.7, z * f); } g.computeVertexNormals(); return g; };
+      this.clods = [mk(0.16, 0.9, 1), mk(0.22, 1.1, 2), mk(0.12, 0.8, 3)];
+      this.clodM = new THREE.MeshLambertMaterial({ color: 0x3a2e22 }); this.shardM = new THREE.MeshStandardMaterial({ color: 0x232120, roughness: 0.8, metalness: 0.4 });
     }
     for (let i = 0; i < 14 * k; i++) {
-      const v = new V3(Math.random() - 0.5, Math.random() * 0.7 + 0.4, Math.random() - 0.5).multiplyScalar(5 * k);
-      this.sprite(TEX.smoke, pos.clone().add(new V3(0, 1.5, 0)), { size: 4 + Math.random() * 3, v, life: 2.2 + Math.random() * 1.8, grow: 5, op: 0.85, drag: 1.2, color: 0x555555 });
+      const metal = big && i % 3 === 0, m = new THREE.Mesh(this.clods[i % 3], metal ? this.shardM : this.clodM); m.position.copy(P0); m.scale.setScalar(0.6 + Math.random() * (metal ? 1.4 : 0.9)); if (metal) m.scale.y *= 0.3; m.castShadow = true; this.scene.add(m);
+      if (this.list.length > 320) { const old = this.list.shift(); this.scene.remove(old.s || old.mesh); if (old.s) old.s.material.dispose(); }
+      this.list.push({ mesh: m, v: new V3(Math.random() - 0.5, Math.random() * 1.1 + 0.5, Math.random() - 0.5).multiplyScalar(10 + Math.random() * 8 * k), life: 3, age: 0, g: 20, spin: new V3(Math.random(), Math.random(), Math.random()).multiplyScalar(10) });
     }
-    for (let i = 0; i < 8; i++) this.sprite(TEX.dust, pos.clone(), { size: 5, v: new V3(Math.random() - 0.5, 0.1, Math.random() - 0.5).multiplyScalar(14), life: 1.6, grow: 7, op: 0.7, drag: 2 });
-    for (let i = 0; i < 22; i++) this.sprite(TEX.spark, pos.clone().add(new V3(0, 1, 0)), { size: 0.7, v: new V3(Math.random() - 0.5, Math.random() + 0.3, Math.random() - 0.5).multiplyScalar(22), life: 0.9, add: true, g: 14 });
-    for (let i = 0; i < 10 * k; i++) {
-      const m = new THREE.Mesh(this.debrisG, this.debrisM); m.position.copy(pos).add(new V3(0, 1, 0)); m.scale.setScalar(0.5 + Math.random() * 1.2); this.scene.add(m);
-      this.list.push({ mesh: m, v: new V3(Math.random() - 0.5, Math.random() * 1.2 + 0.4, Math.random() - 0.5).multiplyScalar(13), life: 2.5, age: 0, g: 20, spin: new V3(Math.random(), Math.random(), Math.random()).multiplyScalar(8) });
-    }
-    this.light.position.copy(pos).add(new V3(0, 4, 0)); this.light.intensity = big ? 900 : 500; this.flashT = 0.6;
-    this.shock(pos, big ? 26 : 16); this.dirt(pos, big ? 18 : 10); this.scorch(pos, big ? 7 : 4.5);
+    this.light.position.copy(pos).add(new V3(0, 4, 0)); this.light.intensity = big ? 1100 : 600; this.flashT = 0.5;
+    this.shock(pos, big ? 26 : 16); this.scorch(pos, big ? 7 : 4.5);
   }
   burn(pos, life){ this.emit.push({ pos: pos.clone(), t: 0, life: life || 40 }); }
   small(pos, k){
@@ -535,7 +633,7 @@ class Fx {
   }
   spark(pos){ this.sprite(TEX.spark, pos, { size: 1.2, v: new V3(0, 1.5, 0), life: 0.15, add: true }); }
   shock(pos, r){
-    const m = new THREE.Mesh(new THREE.RingGeometry(0.6, 1, 40), new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.6, 1, 40), new THREE.MeshBasicMaterial({ color: 0xd8cfc0, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }));
     m.rotation.x = -Math.PI / 2; m.position.copy(pos).add(new V3(0, 0.6, 0)); this.scene.add(m);
     (this.rings = this.rings || []).push({ m, t: 0, r });
   }
@@ -552,7 +650,7 @@ class Fx {
   }
   update(dt, world){
     this.world = world;
-    if (this.rings) for (let i = this.rings.length - 1; i >= 0; i--) { const R = this.rings[i]; R.t += dt; R.m.scale.setScalar(1 + R.t * R.r * 2.2); R.m.material.opacity = Math.max(0, 0.7 - R.t * 1.6); if (R.t > 0.45) { this.scene.remove(R.m); R.m.geometry.dispose(); R.m.material.dispose(); this.rings.splice(i, 1); } }
+    if (this.rings) for (let i = this.rings.length - 1; i >= 0; i--) { const R = this.rings[i]; R.t += dt; R.m.scale.setScalar(1 + R.t * R.r * 2.2); R.m.material.opacity = Math.max(0, 0.22 - R.t * 0.5); if (R.t > 0.45) { this.scene.remove(R.m); R.m.geometry.dispose(); R.m.material.dispose(); this.rings.splice(i, 1); } }
     if (this.flashT > 0) { this.flashT -= dt; this.light.intensity *= Math.pow(0.02, dt); if (this.flashT <= 0) this.light.intensity = 0; }
     for (const e of this.emit) {
       e.t += dt; e.life -= dt;
@@ -561,7 +659,9 @@ class Fx {
     }
     this.emit = this.emit.filter(e => e.life > 0);
     for (let i = this.list.length - 1; i >= 0; i--) {
-      const p = this.list[i]; p.age += dt;
+      const p = this.list[i];
+      if (p.delay > 0) { p.delay -= dt; if (p.delay <= 0) p.s.visible = true; else continue; }
+      p.age += dt;
       const o = p.s || p.mesh;
       if (p.drag) p.v.multiplyScalar(Math.max(0, 1 - p.drag * dt));
       p.v.y -= (p.g || 0) * dt;
@@ -570,7 +670,7 @@ class Fx {
         o.rotation.x += p.spin.x * dt; o.rotation.y += p.spin.y * dt;
         const h = world.height(o.position.x, o.position.z); if (o.position.y < h + 0.2) { o.position.y = h + 0.2; p.v.set(0, 0, 0); p.spin.set(0, 0, 0); }
       } else {
-        const t = p.age / p.life; o.scale.setScalar(o.scale.x + p.grow * dt); o.material.opacity = p.op * (1 - t) * (t < 0.1 ? t * 10 : 1);
+        const t = p.age / p.life; o.scale.setScalar(o.scale.x + p.grow * dt * (1 - t * 0.6)); o.material.opacity = p.op * Math.pow(1 - t, 1.3) * (t < 0.08 ? t * 12.5 : 1); o.material.rotation += p.spin * dt; if (p.c2) o.material.color.copy(p.c1).lerp(p.c2, Math.min(1, t * 1.6));
       }
       if (p.age >= p.life) {
         this.scene.remove(o); if (p.s) p.s.material.dispose();
@@ -585,7 +685,9 @@ class Fx {
 class Game {
   constructor(canvas, ui, sfx){
     this.canvas = canvas; this.ui = ui; this.sfx = sfx;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !window.RINO_GFX || window.RINO_GFX.aa !== false, powerPreference: 'high-performance' });
+    this.gfx = window.RINO_GFX || { res: 1, shadows: 2, dist: 1, trees: 1, grass: true, fx: 2, fps: 60, clouds: true };
+    this.fpsN = 0; this.fpsT = 0;
     this.renderer.setClearColor(0x000000);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(80, 1, 0.3, 2400);
@@ -601,13 +703,15 @@ class Game {
   }
   resize(){
     const w = innerWidth, h = innerHeight;
-    const pr = Math.min(devicePixelRatio || 1, this.settings.quality === 'high' ? 1.75 : 1);
+    const g = this.gfx || {}, pr = Math.max(0.35, Math.min(2.5, Math.min(devicePixelRatio || 1, 2) * (g.res || 1)));
     this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     const hfov = this.drone && this.drone.kind === 'bomber' ? 92 : 108;
     this.baseFov = clamp(2 * Math.atan(Math.tan(hfov * Math.PI / 360) / this.camera.aspect) * 180 / Math.PI, 52, 100);
     this.camera.fov = this.baseFov; this.camera.updateProjectionMatrix();
   }
+  /* застосувати налаштування графіки без перезапуску (роздільна здатність, FPS, лічильник) */
+  applyGfx(g){ this.gfx = Object.assign({}, this.gfx, g); this.resize(); const fm = document.getElementById('fpsMeter'); if (fm) fm.hidden = !g.fpsMeter || !this.running; if (this.fx) this.fx.q = [0.45, 0.75, 1][g.fx != null ? g.fx : 2]; }
   bindKeys(){
     const map = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'f', KeyW: 'f', ArrowDown: 'b', KeyS: 'b', ShiftLeft: 'boost', ShiftRight: 'boost', KeyQ: 'up', KeyR: 'up', KeyE: 'dn', KeyF: 'dn', Space: 'drop' };
     addEventListener('keydown', e => {
@@ -631,6 +735,8 @@ class Game {
       { bat: 0.7, expo: 0.5, reb: 0.7, wind: 0.5, time: 1.4, ammo: 2, speed: 0.8, blast: 1.2, drones: 1 },
       { bat: 1, expo: 1, reb: 1, wind: 1, time: 1, ammo: 0, speed: 1, blast: 0, drones: 0 },
       { bat: 1.25, expo: 1.6, reb: 1.2, wind: 1.45, time: 0.85, ammo: -1, speed: 1.2, blast: -0.6, drones: 0 }];
+    if (settings && settings.gfx) this.gfx = settings.gfx;
+    const G = this.gfx;
     const k = this.k = Object.assign({}, DIFF[(settings && settings.diff != null) ? settings.diff : 1]);
     const up = this.up = (settings && settings.up) || {};
     k.bat *= Math.pow(0.88, up.bat || 0); k.reb *= Math.pow(0.85, up.ant || 0); k.blast += 0.7 * (up.boom || 0); k.ammo += up.ammo || 0; k.spd = 1 + 0.07 * (up.eng || 0);
@@ -638,12 +744,12 @@ class Game {
     this.timeLimit = Math.round(m.time * k.time);
     const sc = this.scene;
     const wx = m.weather || 'clear';
-    sc.fog = new THREE.FogExp2(E.fog, E.fogD * (wx === 'fog' ? 3.6 : wx === 'rain' ? 2 : 1));
+    sc.fog = new THREE.FogExp2(E.fog, E.fogD * (wx === 'fog' ? 3.6 : wx === 'rain' ? 2 : 1) / (G.dist || 1));
     this.hemi = new THREE.HemisphereLight(E.hemi[0], E.hemi[1], E.hemi[2]); sc.add(this.hemi);
     this.sun = new THREE.DirectionalLight(E.sun[0], E.sun[1]); this.sun.position.set(...E.sunDir).multiplyScalar(100); sc.add(this.sun); sc.add(this.sun.target);
-    window.Look.setupRenderer(this.renderer, this.settings.quality);
+    window.Look.setupRenderer(this.renderer, G.shadows > 0 ? 'high' : 'low');
     if (wx === 'rain' || wx === 'fog') { this.sun.intensity *= wx === 'rain' ? 0.35 : 0.6; this.hemi.intensity *= 0.85; }
-    if (this.settings.quality === 'high' && !E.night && !E.overcast && wx !== 'rain') window.Look.sunShadow(this.sun, 110, 2048);
+    if (G.shadows > 0 && !E.night && !E.overcast && wx !== 'rain') window.Look.sunShadow(this.sun, [0, 80, 110, 150][G.shadows], [0, 1024, 2048, 4096][G.shadows]);
     /* небо */
     const sg = new THREE.SphereGeometry(1500, 24, 12), sp = sg.attributes.position, sc2 = new Float32Array(sp.count * 3), top = col(E.top), hor = col(E.hor), c = new THREE.Color();
     for (let i = 0; i < sp.count; i++) { const y = sp.getY(i) / 1500; c.copy(hor).lerp(top, clamp(Math.pow(Math.max(0, y), 0.55), 0, 1)); if (y < 0) c.copy(hor).multiplyScalar(0.8); sc2.set([c.r, c.g, c.b], i * 3); }
@@ -657,12 +763,12 @@ class Game {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
       this.stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, fog: false })); sc.add(this.stars);
     }
-    this.world = new World(sc, Object.assign(Object.create(m), { quality: this.settings.quality }), E);
-    this.clouds = window.Look.clouds(sc, E, new V3(0, 0, 0), 900);
-    this.snow = wx === 'snow' || (E.snow && !m.weather) ? new window.Look.Snow(sc, this.settings.quality === 'high' ? 3000 : 1500) : null;
-    this.rain = wx === 'rain' ? new window.Look.Rain(sc, this.settings.quality === 'high' ? 2600 : 1400) : null;
+    this.world = new World(sc, Object.assign(Object.create(m), { quality: this.settings.quality, treesK: G.trees, grass: !!G.grass }), E);
+    this.clouds = G.clouds !== false ? window.Look.clouds(sc, E, new V3(0, 0, 0), 900) : null;
+    this.snow = wx === 'snow' || (E.snow && !m.weather) ? new window.Look.Snow(sc, Math.round(3000 * [0.35, 0.65, 1][G.fx != null ? G.fx : 2])) : null;
+    this.rain = wx === 'rain' ? new window.Look.Rain(sc, Math.round(2600 * [0.4, 0.7, 1][G.fx != null ? G.fx : 2])) : null;
     this.ui.weather && this.ui.weather(wx);
-    this.fx = new Fx(sc);
+    this.fx = new Fx(sc); this.fx.q = [0.45, 0.75, 1][G.fx != null ? G.fx : 2];
 
     /* цілі */
     this.targets = [];
@@ -754,8 +860,25 @@ class Game {
     this.aim = new THREE.Mesh(new THREE.RingGeometry(4.2, 5, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthTest: false, fog: false, side: THREE.DoubleSide }));
     this.aim.rotation.x = -Math.PI / 2; this.aim.renderOrder = 10; this.aim.visible = kind === 'bomber'; sc.add(this.aim);
     this.aimDot = new THREE.Mesh(new THREE.CircleGeometry(0.6, 12), this.aim.material); this.aimDot.rotation.x = -Math.PI / 2; this.aimDot.renderOrder = 10; this.aimDot.visible = this.aim.visible; sc.add(this.aimDot);
-    this.bombG = new THREE.CapsuleGeometry(0.12, 0.35, 3, 8); this.bombM = new THREE.MeshLambertMaterial({ color: 0x3a3f2c, emissive: 0x000000 });
+    /* скидний боєприпас (ВОГ/граната) з 3D-друкованим хвостовиком-стабілізатором; вісь — +Y до хвоста */
+    this.bombMake = () => {
+      const g = new THREE.Group(), olive = new THREE.MeshStandardMaterial({ color: 0x4d5a36, roughness: 0.7, metalness: 0.2 }), steel = new THREE.MeshStandardMaterial({ color: 0x55585a, roughness: 0.45, metalness: 0.7 });
+      const tail = new THREE.MeshStandardMaterial({ color: [0xe08a1e, 0x2a2b2c, 0xc9b27c][(Math.random() * 3) | 0], roughness: 0.85 });
+      const add = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; m.castShadow = true; g.add(m); return m; };
+      add(new THREE.ConeGeometry(0.075, 0.12, 14).rotateX(Math.PI), steel, -0.2);        // підривник
+      add(new THREE.CylinderGeometry(0.08, 0.08, 0.26, 14), olive, -0.02);              // корпус
+      add(new THREE.CylinderGeometry(0.082, 0.082, 0.025, 14), steel, 0.06);             // поясок
+      add(new THREE.CylinderGeometry(0.04, 0.08, 0.09, 12), tail, 0.155);                // перехідник
+      add(new THREE.CylinderGeometry(0.032, 0.032, 0.17, 10), tail, 0.28);               // хвостовик
+      for (let i = 0; i < 4; i++) { const f = add(new THREE.BoxGeometry(0.008, 0.15, 0.11), tail, 0.31); f.rotation.y = i * Math.PI / 2; f.position.x = Math.cos(i * Math.PI / 2) * 0.06; f.position.z = -Math.sin(i * Math.PI / 2) * 0.06; f.rotation.y = i * Math.PI / 2 + Math.PI / 2; }
+      add(new THREE.TorusGeometry(0.085, 0.008, 6, 20).rotateX(Math.PI / 2), tail, 0.37); // кільце стабілізатора
+      g.scale.setScalar(1.7);
+      return g;
+    };
+    this.bombM = new THREE.MeshLambertMaterial({ color: 0x3a3f2c, emissive: 0x000000 });
 
+    /* ворожі FPV-перехоплювачі й наші FPV, що летять на ворога */
+    if (window.Donbas) { this.efpv = new window.Donbas.EnemyFPV(this); this.ffpv = new window.Donbas.FriendlyFPV(this); this.recon = new window.Donbas.Recon(this); } else { this.efpv = this.ffpv = this.recon = null; }
     this.ui.setup(this);
     this.resize();
     this.sfx.unlock(); this.sfx.motorStart(); if (this.reb.length) this.sfx.staticStart();
@@ -765,7 +888,9 @@ class Game {
   }
   stop(silent){
     this.running = false;
+    { const fm = document.getElementById('fpsMeter'); if (fm) fm.hidden = true; }
     if (!this.world) return;
+    this.efpv = this.ffpv = this.recon = null;
     this.sfx.motorStop(); this.sfx.staticStop();
     this.world.dispose(); this.fx.dispose(); this.world = null;
     const keep = [];
@@ -804,10 +929,10 @@ class Game {
     if (D.kind !== 'bomber') return;
     if (D.ammo <= 0) { this.ui.message('НЕМАЄ БОЄПРИПАСІВ', 1); this.sfx.warn(); return; }
     D.ammo--; D.used++;
-    const b = new THREE.Mesh(this.bombG, this.bombM); b.position.copy(D.pos).add(new V3(0, -0.6, 0));
-    if (this.thermal) b.material.emissive.setHex(0x444444);
+    const b = this.bombMake(); b.position.copy(D.pos).add(new V3(0, -0.6, 0));
+    if (this.thermal) b.traverse(o => { if (o.isMesh) o.material.emissive.setHex(0x555555); });
     this.scene.add(b);
-    this.bombs.push({ mesh: b, v: D.vel.clone().add(new V3(0, -1, 0)), t: 0 });
+    this.bombs.push({ mesh: b, v: D.vel.clone().add(new V3(0, -1, 0)), t: 0, spin: (Math.random() < 0.5 ? -1 : 1) * (5 + Math.random() * 4), wob: Math.random() * 6 });
     this.sfx.drop(); this.ui.ammo();
   }
   predict(){
@@ -894,14 +1019,14 @@ class Game {
   crash(what){
     const D = this.drone; if (!D.alive) return;
     D.alive = false; this.sfx.motorStop();
-    const why = what === 'РЕБ' ? 'Сигнал заглушено РЕБом' : what === 'батарея' ? 'Сіла батарея' : what === 'ЗРК' ? 'Дрон збито ракетою ЗРК' : what === 'кабель' ? 'Обірвався оптоволоконний кабель' : 'Дрон розбито';
+    const why = what === 'ворожий FPV' ? 'Дрон збито ворожим FPV' : what === 'сітка' ? 'Дрон заплутався в протидроновій сітці' : what === 'РЕБ' ? 'Сигнал заглушено РЕБом' : what === 'батарея' ? 'Сіла батарея' : what === 'ЗРК' ? 'Дрон збито ракетою ЗРК' : what === 'кабель' ? 'Обірвався оптоволоконний кабель' : 'Дрон розбито';
     if (this.m.mode === 'kamikaze' && (this.dronesLeft > 0 || this.m.hunt)) {
       this.ui.lost('ВТРАТА СИГНАЛУ', why);
       return this.afterDroneLost(why);
     }
     if (what === 'ЗРК' || what === 'кабель') { this.ui.lost('ВТРАТА СИГНАЛУ', why); return this.finish(false, why, 1.8); }
-    this.ui.lost('ВТРАТА СИГНАЛУ', what === 'земля' ? 'Дрон врізався в землю' : what === 'дерево' ? 'Дрон зачепив дерево' : what === 'дроти' ? 'Дрон заплутався в дротах' : what === 'будинок' ? 'Дрон врізався в будинок' : what || '');
-    this.finish(false, what === 'РЕБ' ? 'Сигнал заглушено РЕБом' : what === 'збито' ? 'Дрон збито ворогом' : what === 'батарея' ? 'Сіла батарея' : 'Дрон розбито: ' + what, 1.8);
+    this.ui.lost('ВТРАТА СИГНАЛУ', what === 'земля' ? 'Дрон врізався в землю' : what === 'дерево' ? 'Дрон зачепив дерево' : what === 'дроти' ? 'Дрон заплутався в дротах' : what === 'будинок' ? 'Дрон врізався в будинок' : what === 'сітка' ? 'Дрон заплутався в протидроновій сітці' : what === 'ворожий FPV' ? 'Дрон збито ворожим FPV' : what || '');
+    this.finish(false, what === 'ворожий FPV' ? 'Дрон збито ворожим FPV' : what === 'сітка' ? 'Дрон заплутався в протидроновій сітці' : what === 'РЕБ' ? 'Сигнал заглушено РЕБом' : what === 'збито' ? 'Дрон збито ворогом' : what === 'батарея' ? 'Сіла батарея' : 'Дрон розбито: ' + what, 1.8);
   }
 
   afterDroneLost(failReason){
@@ -987,7 +1112,10 @@ class Game {
   loop(now){
     if (!this.running) return;
     requestAnimationFrame(this.loop);
+    const cap = this.gfx && this.gfx.fps; if (cap && now - this.last < 1000 / cap - 2) return;
     let dt = (now - this.last) / 1000; this.last = now;
+    this.fpsN++; this.fpsT += dt;
+    if (this.fpsT > 0.5) { const fm = document.getElementById('fpsMeter'); if (fm) { fm.hidden = !(this.gfx && this.gfx.fpsMeter); if (!fm.hidden) fm.textContent = Math.round(this.fpsN / this.fpsT) + ' FPS · ' + this.renderer.info.render.calls + ' викликів'; } this.fpsN = 0; this.fpsT = 0; }
     if (this.paused || document.hidden) return;
     dt = Math.min(dt, 0.05);
     this.update(dt);
@@ -1191,12 +1319,17 @@ class Game {
     for (let i = this.bombs.length - 1; i >= 0; i--) {
       const b = this.bombs[i]; b.t += dt;
       b.v.y -= 9.8 * dt; b.v.x += (this.wind.x - b.v.x) * 0.12 * dt; b.v.z += (this.wind.z - b.v.z) * 0.12 * dt;
-      b.mesh.position.addScaledVector(b.v, dt); b.mesh.rotation.z = Math.atan2(b.v.x, -b.v.y) * 0.3;
+      b.mesh.position.addScaledVector(b.v, dt);
+      { /* хвостовик тримає ніс по траєкторії; легке хитання на старті й обертання */
+        const dir = b.v.clone().normalize().negate(), wob = Math.max(0, 1 - b.t * 1.5) * 0.35;
+        dir.x += Math.sin(b.t * 13 + b.wob) * wob; dir.z += Math.cos(b.t * 11 + b.wob) * wob; dir.normalize();
+        b.mesh.quaternion.setFromUnitVectors(new V3(0, 1, 0), dir); b.mesh.rotateY(b.t * b.spin);
+      }
       const p = b.mesh.position;
       let boom = p.y <= W.height(p.x, p.z);
       for (const t of this.targets) if (t.alive && Math.hypot(p.x - t.pos.x, p.z - t.pos.z) < t.rad && p.y < t.pos.y + (t.top || 3.5) && p.y > t.pos.y + (t.y0 > 0 ? t.y0 : -3)) boom = true;
       if (boom || b.t > 15) {
-        this.scene.remove(b.mesh); this.bombs.splice(i, 1);
+        this.scene.remove(b.mesh); b.mesh.traverse(o => { if (o.geometry) o.geometry.dispose(); }); this.bombs.splice(i, 1);
         const hit = this.explodeAt(p.clone(), false);
         if (!hit) this.ui.message('ПРОМАХ', 0.9, 'warn');
       }
@@ -1316,6 +1449,9 @@ class Game {
 
     this.fx.update(dt, W);
     if (this.wrecks && this.wrecks.length) this.wrecks = this.wrecks.filter(w => w.update(dt));
+    if (this.efpv) this.efpv.update(dt);
+    if (this.ffpv) this.ffpv.update(dt);
+    if (this.recon) this.recon.update(dt);
     this.ui.frame(dt, { agl, reb });
   }
   tracer(a, b){
