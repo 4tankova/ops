@@ -154,8 +154,8 @@ function sunShadow(sun, size, res){
 function clouds(scene, E, center, spread){
   if (E.night) return null;
   make();
-  const g = new THREE.Group(), tint = E.snow ? 0xeef2f6 : E.sunDir[1] < 0.3 ? 0xffc6a4 : 0xffffff;
-  for (let i = 0; i < 34; i++) {
+  const g = new THREE.Group(), tint = E.overcast ? 0x9ea6ae : E.snow ? 0xeef2f6 : E.sunDir[1] < 0.3 ? 0xffc6a4 : 0xffffff;
+  for (let i = 0; i < (E.overcast ? 70 : 34); i++) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.cloud, color: tint, transparent: true, opacity: 0.55 + R() * 0.35, fog: false, depthWrite: false }));
     const a = R() * 6.28, d = 200 + R() * (spread || 900);
     s.position.set(center.x + Math.cos(a) * d, 260 + R() * 220, center.z + Math.sin(a) * d);
@@ -197,5 +197,21 @@ function tuftGeo(){
   const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
   return g;
 }
-window.Look = { tex: make(), make, merge, pineGeo, leafGeo, trunkGeo, hedgehogGeo, tuftGeo, setupRenderer, sunShadow, clouds, Snow };
+class Rain {
+  constructor(scene, n){
+    this.n = n || 2000; this.box = 120;
+    const p = new Float32Array(this.n * 6);
+    for (let i = 0; i < this.n; i++) { const x = (R() - 0.5) * this.box, y = (R() - 0.5) * 60, z = (R() - 0.5) * this.box; p.set([x, y, z, x + 0.15, y + 1.1, z + 0.08], i * 6); }
+    this.geo = new THREE.BufferGeometry(); this.geo.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    this.l = new THREE.LineSegments(this.geo, new THREE.LineBasicMaterial({ color: 0xb6c2ce, transparent: true, opacity: 0.45, depthWrite: false }));
+    this.l.frustumCulled = false; scene.add(this.l);
+  }
+  update(dt, cam){
+    const a = this.geo.attributes.position.array, v = dt * 24;
+    for (let i = 0; i < this.n; i++) { const k = i * 6; a[k + 1] -= v; a[k + 4] -= v; a[k] -= v * 0.12; a[k + 3] -= v * 0.12; if (a[k + 1] < -30) { a[k + 1] += 60; a[k + 4] += 60; } }
+    this.geo.attributes.position.needsUpdate = true;
+    const B = this.box; this.l.position.set(Math.round(cam.x / B) * B, cam.y, Math.round(cam.z / B) * B);
+  }
+}
+window.Look = { Rain, tex: make(), make, merge, pineGeo, leafGeo, trunkGeo, hedgehogGeo, tuftGeo, setupRenderer, sunShadow, clouds, Snow };
 })();

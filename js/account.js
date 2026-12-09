@@ -1,19 +1,19 @@
-/* Спільний акаунт Ріно: той самий код гравця, позивний і сервер статистики, що й у «Пригодах носоріжок».
-   Сайт той самий (4tankova.github.io), тому код гравця підхоплюється автоматично. */
+/* Акаунт гравця «РІНО: Операція» — власний сервер статистики (Google-таблиця + Apps Script, див. server/Code.gs),
+   окремий від «Пригод носоріжок». Без адреси сервера гра працює повністю, лише без загального рейтингу. */
 (function(){
 'use strict';
-const URL_ = window.RINO_STATS_URL || 'https://script.google.com/macros/s/AKfycbxuOkfmCBve1cl-zA7tV3P80BrC0EjW9FcQ9rPLqGbbjMZypsAQIVOD9YmncJaGm8Dg/exec';
-const PKEY = 'rino-player', QKEY = 'rino-ops-queue', BKEY = 'rino-block', GAME = 'ops', VER = 'ops-1.0';
+const URL_ = (window.FPV_STATS_URL || '').trim();
+const PKEY = 'op-player', QKEY = 'op-queue', BKEY = 'op-block', GAME = 'ops', VER = 'ops-2.0';
 const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const jget = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
 const jset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 
-function newId(){ const a = new Uint8Array(8); crypto.getRandomValues(a); const s = Array.from(a, x => ABC[x % ABC.length]).join(''); return 'RN-' + s.slice(0, 4) + '-' + s.slice(4); }
-const cookieGet = () => { const m = document.cookie.match(/(?:^|; )rino_id=([^;]+)/); return m ? decodeURIComponent(m[1]) : ''; };
-const cookieSet = v => { try { document.cookie = 'rino_id=' + encodeURIComponent(v) + ';max-age=' + 315360000 + ';path=/;SameSite=Lax'; } catch (e) {} };
+function newId(){ const a = new Uint8Array(8); crypto.getRandomValues(a); const s = Array.from(a, x => ABC[x % ABC.length]).join(''); return 'OP-' + s.slice(0, 4) + '-' + s.slice(4); }
+const cookieGet = () => { const m = document.cookie.match(/(?:^|; )op_id=([^;]+)/); return m ? decodeURIComponent(m[1]) : ''; };
+const cookieSet = v => { try { document.cookie = 'op_id=' + encodeURIComponent(v) + ';max-age=' + 315360000 + ';path=/;SameSite=Lax'; } catch (e) {} };
 function idb(mode, fn){
   return new Promise(res => { try {
-    const rq = indexedDB.open('rino-stats', 1);
+    const rq = indexedDB.open('op-stats', 1);
     rq.onupgradeneeded = () => rq.result.createObjectStore('kv');
     rq.onsuccess = () => { try { const tx = rq.result.transaction('kv', mode); const r = fn(tx.objectStore('kv')); tx.oncomplete = () => res(r && r.result); tx.onerror = () => res(null); } catch (e) { res(null); } };
     rq.onerror = () => res(null);
@@ -43,11 +43,12 @@ function fingerprint(){
 }
 
 function post(o){
+  if (!URL_) return Promise.reject(new Error('no server'));
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), 20000);
   return fetch(URL_, { method: 'POST', body: JSON.stringify(o), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, signal: ac.signal })
     .then(r => r.json()).then(r => { if (o.a !== 'restore') checkBlock(r); return r; }).finally(() => clearTimeout(t));
 }
-const get = q => fetch(URL_ + '?' + q).then(r => r.json());
+const get = q => URL_ ? fetch(URL_ + '?' + q).then(r => r.json()) : Promise.reject(new Error('no server'));
 function queue(o){ const q = jget(QKEY, []); q.push(o); jset(QKEY, q.slice(-60)); }
 async function flush(){
   const q = jget(QKEY, []); if (!q.length || !navigator.onLine) return;
@@ -98,13 +99,13 @@ async function init(){
   if (!me || !me.id) { const x = await idb('readonly', s => s.get('me')); me = (x && x.id) ? x : { id: cookieGet() || newId(), nick: '' }; }
   me.nick = me.nick || ''; persist();
   const b = jget(BKEY, null); if (b) showBlock(b);
-  hello();
-  get('').then(r => { serverVer = (r && r.ver) || 1; }).catch(() => {});
+  if (URL_) { hello(); get('').then(r => { serverVer = (r && r.ver) || 1; }).catch(() => {}); }
   setInterval(() => { if (!document.hidden && Acc.where) beat(Acc.where()); }, 90e3);
   addEventListener('online', flush);
   return me;
 }
 async function hello(){
+  if (!URL_) return null;
   try {
     const r = await post({ a: 'hello', id: me.id, nick: me.nick, dev: DEV, ver: VER, fp: fingerprint() });
     if (r && r.ok) {
@@ -139,5 +140,5 @@ async function load(){
   try { const r = await post({ a: 'restore', code: me.id, slot: GAME }); return r && r.ok && r.data ? JSON.parse(r.data) : null; } catch (e) { return null; }
 }
 
-const Acc = window.RinoAccount = { init, hello, beat, setNick, result, levelTop, board, save, load, get me(){ return me; }, get blocked(){ return !!blockInfo; }, where: null };
+const Acc = window.RinoAccount = { configured: !!URL_, init, hello, beat, setNick, result, levelTop, board, save, load, get me(){ return me; }, get blocked(){ return !!blockInfo; }, where: null };
 })();

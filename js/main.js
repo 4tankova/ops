@@ -68,7 +68,8 @@ const UI = {
   },
   message(t, dur, cls){ const m = $('msg'); m.textContent = t; m.className = 'osd ' + (cls || ''); m.style.opacity = t ? 1 : 0; clearTimeout(this.mt); if (dur) this.mt = setTimeout(() => m.style.opacity = 0, dur * 1000); },
   thermal(nv){ $('thermal').hidden = !nv; $('thermal').textContent = ['', '▣ ТЕПЛОВІЗОР · WHITE HOT', '▣ ТЕПЛОВІЗОР · BLACK HOT', '◉ НІЧНЕ БАЧЕННЯ'][nv || 0]; document.querySelectorAll('.nvb').forEach(b => { b.classList.toggle('on', !!nv); b.textContent = ['ВИМК', 'ТПВ', 'ТПВ-Ч', 'ПНБ'][nv || 0]; }); },
-  points(v){ const e = $('ptsPop'); e.textContent = '+' + v + ' ОЧОК'; e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); clearTimeout(this.pt); this.pt = setTimeout(() => e.classList.remove('on'), 1300); this.osdT = 0; },
+  weather(w){ $('hud').classList.toggle('rainy', w === 'rain'); },
+  points(v, combo, hvt){ const e = $('ptsPop'); e.textContent = '+' + v + ' ОЧОК' + (hvt ? ' ★' : '') + (combo > 1 ? '  ·  КОМБО ×' + combo : ''); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); clearTimeout(this.pt); this.pt = setTimeout(() => e.classList.remove('on'), 1300); this.osdT = 0; },
   cine(on){ $('hud').classList.toggle('cine', on); if (on) $('lost').hidden = true; },
   sam(lock, missile){ const e = $('samTxt'); e.hidden = !(lock > 0.05 || missile); e.textContent = missile ? '⚠ РАКЕТА! ВНИЗ, ДО ЗЕМЛІ!' : lock >= 1 ? '⚠ ЗАХОПЛЕННЯ ЦІЛІ!' : '⚠ ОПРОМІНЕННЯ РЛС ' + Math.round(lock * 100) + '%'; },
   ammo(){ const D = game.drone; if (D.kind === 'bomber') $('ammoTxt').textContent = '💣 ' + D.ammo + '/' + (game.m.ammo || 0); },
@@ -107,7 +108,7 @@ const UI = {
   markersUpdate(){
     const g = game, list = [];
     if (g.m.mode === 'rings') { const r = g.rings[g.ringIdx]; if (r) list.push({ key: 'r', p: r.pos, cls: 'ring', txt: '' }); }
-    else g.targets.forEach((t, i) => { if (t.alive && (!t.convoy || t.g.visible)) list.push({ key: 't' + i, p: t.pos.clone().setY(t.pos.y + (t.fly ? 1 : 3)), cls: t.main ? 'main' : '', txt: ({ bridge: 'МІСТ', hq: 'ШТАБ', sam: 'ЗРК', rebst: 'РЕБ', gun: 'ГАУБИЦЯ', heli: 'ГЕЛІК', shahed: 'ШАХЕД', loco: 'ЛОКОМОТИВ', fuel: 'ЦИСТЕРНА', mlrs: t.main ? 'ГРАД' : '' })[t.type] || '' }); });
+    else g.targets.forEach((t, i) => { if (t.alive && (!t.convoy || t.g.visible)) list.push({ key: 't' + i, p: t.pos.clone().setY(t.pos.y + (t.fly ? 1 : 3)), cls: t.main || t.hvt ? 'main' : '', txt: t.hvt ? '★ ' + Math.ceil(t.hvt) + 'с' : ({ btr: '', msta: 'МСТА', bridge: 'МІСТ', hq: 'ШТАБ', sam: 'ЗРК', rebst: 'РЕБ', gun: 'ГАУБИЦЯ', heli: 'ГЕЛІК', shahed: 'ШАХЕД', loco: 'ЛОКОМОТИВ', fuel: 'ЦИСТЕРНА', mlrs: t.main ? 'ГРАД' : '' })[t.type] || '' }); });
     const seen = new Set(), W = innerWidth, H = innerHeight;
     for (const it of list) {
       seen.add(it.key);
@@ -228,7 +229,8 @@ function fly(){
   $('c').hidden = false;
   if (!game) game = new Game($('c'), UI, sfx);
   active = game;
-  if (cur.hunt) cur = window.makeHunt(Date.now() & 0xffffff);
+  if (cur.hunt && cur._played) { cur = window.makeHunt(Date.now() & 0xffffff); }
+  if (cur.hunt) cur._played = true;
   game.start(cur, { sens: P.set.sens, invert: P.set.invert, quality: P.set.quality, diff: P.set.diff, up: P.up, killcam: P.set.killcam });
   Acc.beat && Acc.beat('FPV: ' + cur.title);
 }
@@ -287,7 +289,7 @@ function endScreen(res){
       if (!res.win) { wait.remove(); return; }
       wait.textContent = r && r.me ? '🏅 Ваше місце: ' + r.me.r + ' з ' + r.total + ' (найкращий ' + (m.hunt ? (30000 - r.me.t) + ' очок' : fmt(r.me.t)) + ')' : '';
       if (r && r.top) R.appendChild(topList(r.top.slice(0, 5), m.hunt));
-    }).catch(() => { wait.textContent = res.win ? 'Немає зв\'язку — результат надішлеться пізніше.' : ''; });
+    }).catch(() => { wait.textContent = res.win && Acc.configured ? 'Немає зв\'язку — результат надішлеться пізніше.' : ''; });
 }
 function topList(list, hunt){
   const w = el('div', 'list');
@@ -309,14 +311,14 @@ function openRating(mid){
       const B = $('rBody'); B.textContent = '';
       const nav = el('div', 'tabs'); DIFFS.forEach(d0 => { const b = el('button', d0.k === rd ? 'on' : '', d0.name); b.onclick = () => { rd = d0.k; load('hunt'); }; nav.appendChild(b); }); B.appendChild(nav);
       try { const d = await Acc.levelTop(500 + DIFFS[rd].off + 30); B.appendChild(el('p', 'muted', 'Найкращі мисливці · ' + DIFFS[rd].name + (d.me ? ' · ваше місце: ' + d.me.r : ''))); B.appendChild(topList(d.top, true)); }
-      catch (e) { B.appendChild(el('p', 'muted', 'Немає зв\'язку з сервером.')); }
+      catch (e) { B.appendChild(el('p', 'muted', Acc.configured ? 'Немає зв\'язку з сервером.' : 'Рейтинг з\'явиться після підключення сервера гри.')); }
       return;
     }
     const B = $('rBody'); B.textContent = ''; B.appendChild(el('p', 'muted', 'Завантаження…'));
     try {
       if (k === 'online') {
         const d = await Acc.board(); B.textContent = '';
-        B.appendChild(el('p', 'muted', 'Зараз у всіх іграх Ріно: ' + d.online.length));
+        B.appendChild(el('p', 'muted', 'Зараз у грі: ' + d.online.length));
         d.online.forEach(p => { const r = el('div', 'li' + (Acc.me && p.n === Acc.me.nick ? ' me' : '')); r.append(el('span', 'r', '●'), el('span', 'n', p.n), el('span', 'v', p.w)); r.firstChild.style.color = '#86e05a'; B.appendChild(r); });
       } else {
         const m = LIST()[mi];
@@ -333,7 +335,7 @@ function openRating(mid){
         B.appendChild(el('p', 'muted', 'Пройшли: ' + d.total + (d.me ? ' · ваше місце: ' + d.me.r : '')));
         B.appendChild(topList(d.top));
       }
-    } catch (e) { B.textContent = ''; B.appendChild(el('p', 'muted', 'Немає зв\'язку з сервером.')); }
+    } catch (e) { B.textContent = ''; B.appendChild(el('p', 'muted', Acc.configured ? 'Немає зв\'язку з сервером.' : 'Загальний рейтинг з\'явиться, коли буде підключено сервер гри. Ваші рекорди зберігаються на пристрої.')); }
   };
   load(mid || 'online');
 }
@@ -341,7 +343,7 @@ function openRating(mid){
 /* ---------- позивний ---------- */
 function askNick(){
   $('nickM').hidden = false; $('nickIn').value = Acc.me.nick || ''; $('nickErr').textContent = '';
-  $('nickCode').textContent = 'Ваш код гравця: ' + Acc.me.id + ' — той самий, що в «Пригодах носоріжок».';
+  $('nickCode').textContent = 'Ваш код гравця: ' + Acc.me.id;
   setTimeout(() => $('nickIn').focus(), 50);
 }
 $('nickOk').onclick = async () => {

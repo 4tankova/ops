@@ -149,6 +149,10 @@ canvas#c2{position:fixed;inset:0;width:100vw;height:100vh;display:block;touch-ac
 @media (max-height:500px){#dpanel{padding:8px;max-height:62vh}.dgrid{grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px}.dtw{padding:7px}.dtw .ic{font-size:1.2rem}.dtw small{display:none}.dph{margin-bottom:4px}#dmsg{font-size:16px;top:18%}.dchip{font-size:.78rem;padding:4px 8px}}
 
 /* нове: ЗРК, очки, кінокамера, ангар */
+#hud.rainy .fx::after{content:"";position:absolute;inset:0;background:
+ radial-gradient(circle at 12% 22%,rgba(255,255,255,.18) 0 6px,transparent 9px),radial-gradient(circle at 78% 14%,rgba(255,255,255,.15) 0 9px,transparent 12px),
+ radial-gradient(circle at 66% 71%,rgba(255,255,255,.14) 0 7px,transparent 10px),radial-gradient(circle at 29% 83%,rgba(255,255,255,.16) 0 5px,transparent 8px),
+ radial-gradient(circle at 90% 55%,rgba(255,255,255,.12) 0 11px,transparent 14px),radial-gradient(circle at 45% 35%,rgba(255,255,255,.1) 0 4px,transparent 7px);opacity:.9}
 #samTxt{position:absolute;left:50%;top:38%;transform:translateX(-50%);font-size:clamp(15px,2.8vw,24px);animation:blink .5s steps(2) infinite}
 #ptsPop{position:absolute;left:50%;top:18%;transform:translateX(-50%);font-size:clamp(18px,3.4vw,28px);opacity:0;transition:opacity .4s,transform .8s}
 #ptsPop.on{opacity:1;transform:translate(-50%,-14px)}
@@ -280,7 +284,7 @@ input.in:focus{border-color:var(--accent)}
     <div class="logo-sub">4 ОВМБр ПРЕДСТАВЛЯЄ</div>
     <div class="logo">РІНО</div>
     <div class="logo-sub">ОПЕРАЦІЯ</div>
-    <div class="tag">Продовження «Пригод носоріжок» · до виходу другої частини</div>
+    <div class="tag">FPV-дрони · 25 місій · нескінченне полювання</div>
     <div class="modes">
       <button class="mode" id="modeSky"><b>НЕБО</b><small>FPV, скиди, перехоплення, ешелони, ЗРК · 25 місій</small><span class="stars" id="skyStars">★ 0 / 75</span><img src="img/drone.webp" alt=""></button>
       <button class="mode" id="modeHunt"><span class="soon">НОВЕ</span><b>ПОЛЮВАННЯ</b><small>Нескінченний режим · рейтинг очок</small><span class="stars" id="huntBest">Рекорд: 0</span><img src="img/pig-smug.webp" alt=""></button>
@@ -325,7 +329,7 @@ input.in:focus{border-color:var(--accent)}
 
 <div class="modal" id="nickM" hidden><div class="sheet">
   <h2>🪖 Ваш позивний</h2>
-  <p class="muted">Він спільний для всіх ігор Ріно. Під ним вас бачитимуть у рейтингах. 2–16 символів.</p>
+  <p class="muted">Під ним вас бачитимуть у рейтингах гри. 2–16 символів.</p>
   <input class="in" id="nickIn" maxlength="16" autocomplete="nickname">
   <p class="err" id="nickErr"></p>
   <div class="row"><button class="btn primary" id="nickOk">Зберегти</button><button class="btn" id="nickLater">Пізніше</button></div>
@@ -362,13 +366,17 @@ input.in:focus{border-color:var(--accent)}
 <div id="toast"></div>
 <audio id="music" src="audio/main.mp3" loop preload="none"></audio>
 
-<script>window.RINO_STATS_URL='https://script.google.com/macros/s/AKfycbxuOkfmCBve1cl-zA7tV3P80BrC0EjW9FcQ9rPLqGbbjMZypsAQIVOD9YmncJaGm8Dg/exec';</script>
+<script>
+/* ↓↓↓ Адреса сервера гри (Apps Script, закінчується на /exec). Порожньо — гра працює без загального рейтингу. ↓↓↓ */
+window.FPV_STATS_URL = '';
+</script>
 <script src="js/three.min.js"></script>
 <script src="js/sprites.js"></script>
 <script src="js/account.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/missions.js"></script>
 <script src="js/look.js"></script>
+<script src="js/vehicles.js"></script>
 <script src="js/fpv.js"></script>
 <script src="js/main.js"></script>
 </body>

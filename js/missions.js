@@ -375,23 +375,52 @@ window.MISSIONS = [
   }
 ];
 window.mm = mm;
-/* Нескінченне полювання: щоразу нова карта */
+/* Нескінченне полювання: щоразу інша місцевість, час доби й погода */
 window.makeHunt = seed => {
   let a = seed >>> 0; const r = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-  const envs = ['autumn', 'winter', 'dusk', 'night'], env = envs[Math.floor(r() * 4)];
-  const start = { x: -380 + r() * 60, z: (r() - 0.5) * 300, alt: 25 }, types = ['tank', 'bmp', 'truck', 'mlrs', 'gun'];
-  const targets = [];
-  while (targets.length < 5) { const x = (r() - 0.3) * 700, z = (r() - 0.5) * 760; if (Math.hypot(x - start.x, z - start.z) < 220 || Math.abs(x) > 430 || Math.abs(z) > 420) continue; targets.push({ t: types[targets.length % 5], x, z }); }
-  return {
-    id: 530, n: 30, hunt: true, title: 'Полювання', place: 'Нескінченний режим', env, seed: Math.floor(r() * 9999) + 1, drone: 'fpv', mode: 'kamikaze', thermal: env === 'night', drones: 5,
-    brief: 'Нескінченне полювання! 5 дронів і 5 хвилин. Кожна знищена ціль дає очки, а замість неї з\'являється нова. З часом з\'являються й ЗРК. Набери якомога більше!',
-    pose: 'salute', start, targets, need: 0,
-    villages: [{ x: (r() - 0.5) * 600, z: (r() - 0.5) * 600, n: 8, r: 50 }, { x: (r() - 0.5) * 600, z: (r() - 0.5) * 600, n: 6, r: 40 }],
-    roads: [[[-480, (r() - 0.5) * 600], [0, (r() - 0.5) * 600], [480, (r() - 0.5) * 600]]], lines: [[-480, (r() - 0.5) * 800, 480, (r() - 0.5) * 800]],
-    battery: 100, time: 300,
-    stars: res => res.points >= 3500 ? 3 : res.points >= 2000 ? 2 : 1,
-    goal: 'Набрати максимум очок · 5 дронів · 5 хвилин', hint3: () => '3500 очок — 3 зірки, 2000 — 2 зірки'
+  const pick = arr => arr[Math.floor(r() * arr.length)], rr = (x, y) => x + r() * (y - x);
+  const BIOMES = {
+    steppe: { name: 'Степ', hilly: 0.45, forest: 0.3, fieldsN: 32, craters: 90 },
+    forest: { name: 'Лісовий масив', hilly: 1.0, forest: 2.1, fieldsN: 5, craters: 50 },
+    valley: { name: 'Долина річки', hilly: 1.55, forest: 1.0, fieldsN: 14, craters: 60, river: 1 },
+    town: { name: 'Передмістя', hilly: 0.6, forest: 0.6, fieldsN: 12, craters: 120, town: 1 },
+    front: { name: 'Лінія фронту', hilly: 0.85, forest: 0.6, fieldsN: 10, craters: 220, front: 1, wrecks: 12 },
+    hills: { name: 'Пагорби', hilly: 2.0, forest: 1.1, fieldsN: 10, craters: 60 }
   };
+  const bk = pick(Object.keys(BIOMES)), B = BIOMES[bk];
+  const env = pick(['summer', 'summer', 'autumn', 'dawn', 'overcast', 'dusk', 'night', 'winter']);
+  const weather = env === 'winter' ? pick(['snow', 'snow', 'clear', 'fog']) : env === 'night' ? pick(['clear', 'clear', 'fog']) : pick(['clear', 'clear', 'clear', 'rain', 'fog', env === 'overcast' ? 'rain' : 'clear']);
+  const ENVN = { summer: 'літній день', autumn: 'осінь', dawn: 'світанок', overcast: 'хмарно', dusk: 'сутінки', night: 'ніч', winter: 'зима' };
+  const WXN = { clear: '', rain: 'дощ', fog: 'туман', snow: 'снігопад' };
+  const start = { x: -400 + r() * 40, z: rr(-250, 250), alt: 25 };
+  const zig = (x0, z0, x1, z1, n, amp) => { const pts = []; for (let i = 0; i <= n; i++) { const k = i / n; pts.push([x0 + (x1 - x0) * k + (i && i < n ? rr(-amp, amp) : 0), z0 + (z1 - z0) * k + (i && i < n ? rr(-amp, amp) : 0)]); } return pts; };
+  const roads = [zig(-480, rr(-300, 300), 480, rr(-300, 300), 5, 60)];
+  if (r() < 0.8) roads.push(zig(rr(-300, 300), -480, rr(-300, 300), 480, 5, 60));
+  const m = {
+    id: 530, n: 30, hunt: true, title: 'Полювання', env, weather, seed: Math.floor(r() * 9999) + 1, drone: 'fpv', mode: 'kamikaze', thermal: env === 'night', drones: 5,
+    hilly: B.hilly, forest: B.forest, fieldsN: B.fieldsN, craters: B.craters, wrecks: B.wrecks != null ? B.wrecks : 6,
+    place: B.name + ' · ' + ENVN[env] + (WXN[weather] ? ' · ' + WXN[weather] : ''),
+    brief: 'Нескінченне полювання! Сьогодні: ' + B.name.toLowerCase() + ', ' + ENVN[env] + (WXN[weather] ? ', ' + WXN[weather] : '') + '. 5 дронів і 5 хвилин. За кожну ціль — очки, швидкі серії дають комбо до ×3. Стеж за розвідкою: колони, Шахеди, гелікоптери і ★ цінні цілі з бонусом ×2.5!',
+    pose: 'salute', start, need: 0, roads, battery: 100, time: 300,
+    villages: [], lines: [[-480, rr(-400, 400), 480, rr(-400, 400)]],
+    stars: res => res.points >= 5000 ? 3 : res.points >= 2500 ? 2 : 1,
+    goal: 'Набрати максимум очок · 5 дронів · 5 хвилин', hint3: () => '5000 очок — 3 зірки, 2500 — 2 зірки'
+  };
+  if (B.town) { m.villages.push({ x: rr(-100, 200), z: rr(-150, 150), n: 22, r: 110 }, { x: rr(-200, 300), z: rr(-350, 350), n: 12, r: 70 }); roads.push(zig(-480, m.villages[0].z, 480, m.villages[0].z + rr(-40, 40), 4, 20)); }
+  else { m.villages.push({ x: rr(-250, 300), z: rr(-300, 300), n: 8, r: 50 }); if (r() < 0.6) m.villages.push({ x: rr(-250, 300), z: rr(-300, 300), n: 6, r: 40 }); }
+  if (B.river) { const zc = rr(-80, 80); m.rivers = [{ path: zig(-480, zc, 480, zc + rr(-80, 80), 6, 50), w: 26 }]; }
+  if (B.front) { const xc = rr(0, 150); m.trenches = [zig(xc, -400, xc + 30, 400, 8, 25), zig(xc + 70, -400, xc + 90, 400, 8, 25)]; }
+  if (r() < 0.55) { m.reb = []; const n = 1 + Math.floor(r() * 2); for (let i = 0; i < n; i++) m.reb.push([rr(-100, 350), rr(-300, 300), rr(80, 110)]); }
+  const types = ['tank', 'bmp', 'btr', 'truck', 'tigr', 'mlrs', 'gun'];
+  m.targets = [];
+  let guard = 0;
+  while (m.targets.length < 6 && guard++ < 300) {
+    const x = rr(-250, 430), z = rr(-420, 420);
+    if (Math.hypot(x - start.x, z - start.z) < 220) continue;
+    if (m.targets.some(t => Math.hypot(t.x - x, t.z - z) < 50)) continue;
+    m.targets.push({ t: types[m.targets.length % types.length], x, z });
+  }
+  return m;
 };
 /* складність: окремі номери рівнів у рейтингу (нормально 501–530, легко 531–560, складно 561–590) */
 window.DIFFS = [{ k: 0, name: 'Легко', off: 30 }, { k: 1, name: 'Нормально', off: 0 }, { k: 2, name: 'Складно', off: 60 }];
