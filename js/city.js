@@ -148,6 +148,8 @@ function aabb(fr, lx0, lx1, lz0, lz1, top){
   for (const [lx, lz] of [[lx0, lz0], [lx1, lz0], [lx0, lz1], [lx1, lz1]]) { xs.push(fr.x + lx * c + lz * s); zs.push(fr.z - lx * s + lz * c); }
   return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs), y1: fr.y + top };
 }
+/* орієнтована коробка зіткнення (стіна під кутом): для розбитих будинків, куди можна залетіти */
+function obb(fr, lx0, lx1, lz0, lz1, top){ const b = aabb(fr, lx0, lx1, lz0, lz1, top); b.o = 1; b.x = fr.x; b.z = fr.z; b.c = Math.cos(fr.ry); b.s = Math.sin(fr.ry); b.lx0 = lx0; b.lx1 = lx1; b.lz0 = lz0; b.lz1 = lz1; return b; }
 /* купа уламків */
 function rubble(B, fr, r, cx, cz, rad, hmax, n, boxes){
   for (let i = 0; i < n; i++) {
@@ -212,6 +214,8 @@ function block(B, r, fr, bays, floors, D, dmg, style, boxes){
 function house(B, r, fr, W, Lh, dmg, boxes, style){
   const H = 3, WALL = style === 'brick' ? 'hbrick' : ['wall', 'wallY', 'wallC'][Math.floor(r() * 3)];
   const state = dmg < 0.15 ? 0 : r() < 0.35 ? 1 : r() < 0.6 ? 2 : 3; // 0 цілий, 1 пробитий дах, 2 згорілий без даху, 3 зруйнований
+  const open = state === 2;   // згоріла хата без даху: всередину можна залетіти згори або крізь пролом
+  const gapW = 2.6, gapWall = r() < 0.5 ? 0 : 1, gapAt = (r() - 0.5) * (W - gapW - 1.2);
   const wk = state >= 2 || (state === 1 && r() < 0.5) ? (style === 'brick' ? 'hbrickB' : 'wallB') : WALL;
   fr.uvo = [W / 2, 0, Lh / 2];
   const walls = [[0, Lh / 2, W, 0.3], [0, -Lh / 2, W, 0.3], [W / 2, 0, 0.3, Lh], [-W / 2, 0, 0.3, Lh]];
@@ -219,9 +223,15 @@ function house(B, r, fr, W, Lh, dmg, boxes, style){
   walls.forEach(([x, z, sx, sz], i) => {
     if (state === 3) { // уламки стін різної висоти
       const n = 3; for (let k = 0; k < n; k++) { const hh = 0.4 + r() * 2.4; if (r() < 0.25) continue; const t = (k + 0.5) / n - 0.5; B.box(wk, fr, x + (sx > 1 ? t * sx : 0), hh / 2, z + (sz > 1 ? t * sz : 0), sx > 1 ? sx / n : sx, hh, sz > 1 ? sz / n : sz); }
-    } else B.box(wk, fr, x, H / 2, z, sx, H, sz);
+    } else if (open && i === gapWall) { // пролом у стіні
+      const l0 = -W / 2, l1 = gapAt - gapW / 2, r0 = gapAt + gapW / 2, r1 = W / 2;
+      B.box(wk, fr, (l0 + l1) / 2, H / 2, z, l1 - l0, H, sz); B.box(wk, fr, (r0 + r1) / 2, H / 2, z, r1 - r0, H, sz);
+      B.box(wk, fr, gapAt, 0.25, z, gapW, 0.5, sz);
+      boxes.push(obb(fr, l0, l1, z - 0.25, z + 0.25, H)); boxes.push(obb(fr, r0, r1, z - 0.25, z + 0.25, H)); boxes.push(obb(fr, gapAt - gapW / 2, gapAt + gapW / 2, z - 0.25, z + 0.25, 0.5));
+    } else { B.box(wk, fr, x, H / 2, z, sx, H, sz); if (open) boxes.push(obb(fr, x - sx / 2 - 0.1, x + sx / 2 + 0.1, z - sz / 2 - 0.1, z + sz / 2 + 0.1, H)); }
   });
-  if (state < 3) B.box('interior', fr, 0, H / 2, 0, W - 0.5, H - 0.1, Lh - 0.5);
+  if (state < 2) B.box('interior', fr, 0, H / 2, 0, W - 0.5, H - 0.1, Lh - 0.5);
+  if (open) { B.box('rubble', fr, 0, 0.05, 0, W - 0.6, 0.1, Lh - 0.6); if (CW) (CW.enterable = CW.enterable || []).push({ x: fr.x, z: fr.z, y: fr.y }); }
   /* двосхилий дах */
   const roofK = r() < 0.5 ? 'slate' : 'tin', rise = 2.2, half = Lh / 2 + 0.4, slope = Math.atan2(rise, Lh / 2), sl = Math.hypot(rise, Lh / 2) + 0.4;
   if (state <= 1) {
@@ -238,7 +248,7 @@ function house(B, r, fr, W, Lh, dmg, boxes, style){
   B.box('hbrick', fr, W * 0.2, (H + rise + 0.6) / 2, -Lh * 0.15, 0.6, H + rise + 0.6, 0.6);
   /* сарай */
   if (r() < 0.6) { const sx = -W / 2 - 3.2, sz = (r() - 0.5) * Lh; B.box(r() < 0.5 ? 'wood' : 'hbrick', fr, sx, 1.1, sz, 2.6, 2.2, 3.0); if (r() < 0.7) B.box('tin', fr, sx, 2.35, sz, 3.0, 0.06, 3.4, 0, 0, 0.12); boxes.push(aabb(fr, sx - 1.3, sx + 1.3, sz - 1.5, sz + 1.5, 2.4)); }
-  boxes.push(aabb(fr, -W / 2, W / 2, -Lh / 2, Lh / 2, state === 3 ? 2.6 : top));
+  if (!open) boxes.push(aabb(fr, -W / 2, W / 2, -Lh / 2, Lh / 2, state === 3 ? 2.6 : top));
 }
 /* паркан уздовж вулиці (локальна вісь X) */
 function fence(B, r, fr, len, z){

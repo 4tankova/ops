@@ -69,19 +69,19 @@ const UI = {
     $('ammoTxt').textContent = '';
     $('cross').style.display = ''; $('horizon').style.display = b ? 'none' : '';
     $('modeTxt').textContent = b ? 'MAVIC · СКИД' : 'FPV 7"';
-    $('kbdHint').textContent = b ? 'W/S — вперед/назад · A/D — поворот · Q/E — вище/нижче · Shift — швидше · ПРОБІЛ — скид · C — камера' + (g.env.night ? ' · T — тепловізор' : '') + ' · Esc — пауза'
-      : 'A/D — поворот · W/S — вгору/вниз · Shift — буст · C — камера · Esc — пауза';
+    $('kbdHint').textContent = b ? 'W/S — вперед/назад · A/D — поворот · Q/E — вище/нижче · Shift — швидше · ПРОБІЛ — скид · Z — зум · H — додому · C — камера' + (g.env.night ? ' · T — тепловізор' : '') + ' · Esc — пауза'
+      : 'A/D — поворот · W/S — вгору/вниз · Shift — буст · X — зависання · C — камера · Esc — пауза';
     $('stickHint').textContent = b ? 'Лівий палець: ↑↓ вперед/назад · ←→ поворот' : 'Лівий палець: ←→ поворот · ↑↓ вгору/вниз';
     const cb = $('cbtns'); cb.textContent = '';
     const mk = (txt, cls, down, up) => { const x = el('button', 'cb ' + (cls || ''), txt); x.addEventListener('pointerdown', e => { e.preventDefault(); x.classList.add('press'); down && down(); }); const u = () => { x.classList.remove('press'); up && up(); }; x.addEventListener('pointerup', u); x.addEventListener('pointercancel', u); x.addEventListener('pointerleave', u); return x; };
+    cb.style.gridTemplateColumns = b ? 'auto auto auto' : 'auto auto';
     if (b) {
-      cb.append(mk('▲ ВИЩЕ', '', () => g.input.up = 1, () => g.input.up = 0), mk('📷', '', () => g.toggleCam()));
-      cb.append(mk('▼ НИЖЧЕ', '', () => g.input.up = -1, () => g.input.up = 0), mk('💣 СКИД', 'big', () => g.dropPressed()));
-      if (g.env.night) cb.append(mk('ТПВ', 'on nvb', () => g.toggleThermal()), mk('⏩', '', () => g.input.boost = true, () => g.input.boost = false));
-      else cb.append(el('span'), mk('⏩ ШВИДШЕ', '', () => g.input.boost = true, () => g.input.boost = false));
+      cb.append(mk('▲ ВИЩЕ', '', () => g.input.up = 1, () => g.input.up = 0), mk('📷', '', () => g.toggleCam()), mk('🔍 1×', 'zoomb', () => g.cycleZoom()));
+      cb.append(mk('▼ НИЖЧЕ', '', () => g.input.up = -1, () => g.input.up = 0), mk('🏠 RTH', 'rthb', () => g.toggleRth()), g.env.night ? mk('ТПВ', 'on nvb', () => g.toggleThermal()) : el('span'));
+      cb.append(el('span'), mk('⏩ ШВИДШЕ', '', () => g.input.boost = true, () => g.input.boost = false), mk('💣 СКИД', 'big', () => g.dropPressed()));
     } else {
       cb.append(mk('📷', '', () => g.toggleCam()), g.env.night ? mk('ТПВ', 'on nvb', () => g.toggleThermal()) : el('span'));
-      cb.append(el('span'), mk('🚀 БУСТ', 'big', () => g.input.boost = true, () => g.input.boost = false));
+      cb.append(mk('⏸ ЗАВИС', 'hovb', () => g.toggleHover()), mk('🚀 БУСТ', 'big', () => g.input.boost = true, () => g.input.boost = false));
     }
     this.markers = new Map(); $('markers').textContent = '';
     this.ammo(); this.osdT = 0; this.message('', 0);
@@ -94,7 +94,7 @@ const UI = {
   points(v, combo, hvt){ const e = $('ptsPop'); e.textContent = '+' + v + ' ОЧОК' + (hvt ? ' ★' : '') + (combo > 1 ? '  ·  КОМБО ×' + combo : ''); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); clearTimeout(this.pt); this.pt = setTimeout(() => e.classList.remove('on'), 1300); this.osdT = 0; },
   cine(on){ $('hud').classList.toggle('cine', on); if (on) $('lost').hidden = true; },
   sam(lock, missile){ const e = $('samTxt'); e.hidden = !(lock > 0.05 || missile); e.textContent = missile ? '⚠ РАКЕТА! ВНИЗ, ДО ЗЕМЛІ!' : lock >= 1 ? '⚠ ЗАХОПЛЕННЯ ЦІЛІ!' : '⚠ ОПРОМІНЕННЯ РЛС ' + Math.round(lock * 100) + '%'; },
-  ammo(){ const D = game.drone; if (D.kind === 'bomber') $('ammoTxt').textContent = '💣 ' + D.ammo + '/' + (game.m.ammo || 0); },
+  ammo(){ const D = game.drone; if (D.kind === 'bomber') $('ammoTxt').textContent = '💣 ' + D.ammo + '/' + (D.ammo0 || game.m.ammo || 0) + (D.kits ? ' +' + D.kits : ''); },
   kill(){ this.osdT = 0; },
   respawn(used, left){ $('lost').hidden = true; $('ammoTxt').textContent = '🛩 ДРОНІВ: ' + (left + 1); this.message(used + '-Й ДРОН У ПОВІТРІ', 1.6, 'good'); },
   danger(v){ $('danger').style.boxShadow = v > 0.02 ? 'inset 0 0 ' + Math.round(40 + v * 120) + 'px ' + Math.round(v * 40) + 'px rgba(255,40,30,' + (0.25 + v * 0.5).toFixed(2) + ')' : 'none'; $('dangerTxt').hidden = v < 0.05; },

@@ -414,7 +414,11 @@ class World {
       const L = this.grid.get((cx + i) + ',' + (cz + j)); if (!L) continue;
       for (const k of L) { const t = this.trees[k]; if (p.y < t.h && Math.hypot(p.x - t.x, p.z - t.z) < t.r + rad) return 'дерево'; }
     }
-    for (const b of this.boxes) if (p.x > b.x0 - rad && p.x < b.x1 + rad && p.z > b.z0 - rad && p.z < b.z1 + rad && p.y < b.y1) return 'будинок';
+    for (const b of this.boxes) if (p.x > b.x0 - rad && p.x < b.x1 + rad && p.z > b.z0 - rad && p.z < b.z1 + rad && p.y < b.y1) {
+      if (!b.o) return 'будинок';
+      const dx = p.x - b.x, dz = p.z - b.z, lx = dx * b.c - dz * b.s, lz = dx * b.s + dz * b.c;   // орієнтована стіна
+      if (lx > b.lx0 - rad && lx < b.lx1 + rad && lz > b.lz0 - rad && lz < b.lz1 + rad) return 'будинок';
+    }
     for (const w of this.wires) if (distPointSeg(p, w.a, w.b) < 0.7 + rad * 0.5) return 'дроти';
     if (this.dz && this.dz.hitNet(p, rad)) return 'сітка';
     return null;
@@ -507,10 +511,34 @@ function makeVehicle(type){
     const mg = cyl(0.05, 0.05, 1.4, 0x222222, 5); mg.rotation.z = Math.PI / 2; mg.position.set(1.6, 1.3, 0); g.add(mg);
     for (const s of [-1, 1]) g.add(zmark(-0.5, 0.5, s * 1.12, 0.6, s > 0 ? 0 : Math.PI));
   } else if (type === 'bridge') {
-    const deck = box(30, 0.9, 7, 0x8c8a84, 0, 4.4, 0, T.plaster); g.add(deck); hot.push(deck);
-    for (const s of [-1, 1]) { g.add(box(30, 0.9, 0.25, 0x6f6c66, 0, 5.2, s * 3.4)); for (let i = -12; i <= 12; i += 3) g.add(box(0.2, 0.9, 0.2, 0x55524c, i, 5.2, s * 3.4)); }
-    for (const x of [-9, 0, 9]) for (const z of [-2.2, 2.2]) { const p = cyl(0.7, 0.8, 9, 0x7a7770, 10, T.plaster); p.position.set(x, -0.4, z); g.add(p); }
-    g.add(box(30, 0.06, 0.25, 0xeeeeee, 0, 4.88, 0));
+    /* залізобетонний балковий міст: 3 прольоти на опорах, балки під настилом, тротуари, огорожі, ліхтарі */
+    const L = 54, Wd = 9, SP = [-27, -9, 9, 27], conc = 0x9a978f, dark = 0x6d6a63;
+    const spans = [];
+    for (let k = 0; k < 3; k++) {
+      const sp = new THREE.Group(), x0 = SP[k], x1 = SP[k + 1], cx = (x0 + x1) / 2, ln = x1 - x0 - 0.2;
+      sp.position.set(cx, 0, 0); sp.userData.span = k;
+      const deck = box(ln, 0.35, Wd, conc, 0, 4.55, 0, T.plaster); sp.add(deck); if (k === 1) hot.push(deck);
+      sp.add(box(ln, 0.08, Wd - 3.2, 0x3a3a38, 0, 4.76, 0));                                           // асфальт
+      for (let d = -ln / 2 + 1; d < ln / 2 - 1; d += 3.2) sp.add(box(1.6, 0.02, 0.14, 0xeeeeee, d + 0.8, 4.81, 0)); // розмітка
+      for (const sd of [-1, 1]) {
+        sp.add(box(ln, 0.3, 1.5, conc, 0, 4.88, sd * (Wd / 2 - 0.75), T.plaster));                    // тротуар
+        sp.add(box(ln, 0.12, 0.08, 0x8b8f92, 0, 5.85, sd * (Wd / 2 - 0.05)));                          // поручень
+        sp.add(box(ln, 0.32, 0.06, 0x7d8184, 0, 5.25, sd * (Wd / 2 - 1.55)));                          // відбійник
+        for (let d = -ln / 2 + 0.6; d < ln / 2; d += 1.5) { sp.add(box(0.08, 0.85, 0.08, 0x6c7073, d, 5.45, sd * (Wd / 2 - 0.05))); sp.add(box(0.12, 0.5, 0.12, 0x6c7073, d, 5.2, sd * (Wd / 2 - 1.55))); }
+        const lamp = cyl(0.07, 0.1, 5.5, 0x5a5e60, 6); lamp.position.set(0, 7.8, sd * (Wd / 2 - 0.35)); sp.add(lamp);
+        sp.add(box(0.9, 0.12, 0.25, 0x5a5e60, 0, 10.5, sd * (Wd / 2 - 0.8)));
+      }
+      for (let b = -3; b <= 3; b++) sp.add(box(ln, 0.95, 0.35, dark, 0, 3.92, b * 1.25, T.plaster));    // двотаврові балки
+      g.add(sp); spans.push(sp);
+    }
+    /* проміжні опори в річці й береглові устої */
+    for (const x of [-9, 9]) {
+      for (const z of [-3, 0, 3]) { const p = cyl(0.55, 0.65, 8.5, 0x85827a, 12, T.plaster); p.position.set(x, -0.9, z); g.add(p); }
+      g.add(box(1.5, 0.8, Wd + 0.6, dark, x, 3.1, 0, T.plaster));                                       // ригель
+      g.add(box(2.6, 1.2, Wd + 1.2, 0x6b6962, x, -4.6, 0));                                             // ростверк
+    }
+    for (const x of [-27.5, 27.5]) { g.add(box(2.4, 8, Wd + 1, 0x8a877f, x, 0.6, 0, T.plaster)); g.add(box(4, 0.4, Wd + 1, 0x7a776f, x + Math.sign(x) * 2, 4.6, 0)); }
+    g.userData.spans = spans;
   } else if (type === 'loco' || type === 'wagon' || type === 'fuel') {
     for (const x of [-4.2, -3, 3, 4.2]) for (const z of [-0.75, 0.75]) g.add(wheel(0.45, 0.2, x, 0.85, z));
     g.add(box(11, 0.5, 2.6, 0x232320, 0, 1.4, 0));
@@ -527,11 +555,36 @@ function makeVehicle(type){
       const dome = cyl(0.5, 0.5, 0.6, 0x2e2f2c, 10); dome.position.set(0, 4.7, 0); g.add(dome);
     }
   } else if (type === 'gun') {
-    for (const s of [-1, 1]) g.add(wheel(0.65, 0.35, -0.6, 0.65, s * 1.2));
-    const tr1 = box(4.2, 0.22, 0.22, 0x3e4a30, -2.8, 0.35, 0.6), tr2 = box(4.2, 0.22, 0.22, 0x3e4a30, -2.8, 0.35, -0.6); tr1.rotation.y = -0.15; tr2.rotation.y = 0.15; g.add(tr1, tr2);
-    g.add(box(1.4, 1.2, 2.1, 0xffffff, -0.3, 1.25, 0, T.camo));
-    const br = cyl(0.13, 0.18, 5.2, 0x2b2d27, 10); br.rotation.z = Math.PI / 2 - 0.35; br.position.set(2.1, 2.2, 0); g.add(br); hot.push(br); g.userData.barrel = br;
-    for (let i = 0; i < 4; i++) g.add(box(0.7, 0.5, 0.5, 0xb0956a, -1.8, 0.25, 1.8 + i * 0.6, T.wood));
+    /* 122-мм гаубиця Д-30 на бойовій позиції: три станини на 120°, колеса підняті, щит, накатники над стволом */
+    const OL = 0xffffff, oc = (b) => { b.material.map = T.camo; b.material.needsUpdate = true; return b; };
+    const ped = cyl(0.55, 0.75, 0.5, 0x3f4930, 12); ped.position.set(0, 0.25, 0); g.add(ped);            // опорна тумба
+    const plate = cyl(0.9, 0.9, 0.08, 0x2e3324, 16); plate.position.y = 0.04; g.add(plate);
+    for (let i = 0; i < 3; i++) {                                                                       // станини
+      const a = Math.PI + i * Math.PI * 2 / 3, leg = new THREE.Group(); leg.rotation.y = a; leg.position.y = 0.32;
+      const beam = oc(box(3.4, 0.26, 0.3, OL, 1.85, 0, 0)); beam.rotation.z = -0.07; leg.add(beam);
+      leg.add(box(0.5, 0.42, 0.55, 0x2f3527, 3.55, -0.15, 0));                                          // сошник
+      leg.add(box(0.12, 0.3, 0.12, 0x22251c, 3.2, 0.2, 0)); g.add(leg);
+    }
+    for (const sd of [-1, 1]) { const wl = wheel(0.62, 0.32, -0.2, 0.95, sd * 1.05); g.add(wl); g.add(box(0.5, 0.2, 0.12, 0x30362a, -0.2, 0.95, sd * 0.85)); }
+    const up = new THREE.Group(); up.position.set(0, 0.75, 0); g.add(up);
+    up.add(oc(box(1.3, 0.55, 1.1, OL, -0.1, 0.35, 0)));                                                 // верхній станок
+    for (const sd of [-1, 1]) up.add(oc(box(1.1, 0.75, 0.12, OL, 0, 0.7, sd * 0.42)));                  // щоки люльки
+    const cr = new THREE.Group(); cr.position.set(0.1, 1.05, 0); cr.rotation.z = 0.32; up.add(cr); g.userData.barrel = cr;
+    cr.add(oc(box(2.2, 0.36, 0.42, OL, 0.1, 0, 0)));                                                    // люлька
+    for (const sd of [-1, 1]) { const rc = cyl(0.1, 0.1, 2.6, 0x3a4230, 10); rc.rotation.z = Math.PI / 2; rc.position.set(0.25, 0.3, sd * 0.13); cr.add(rc); } // накатники
+    const br = cyl(0.085, 0.11, 4.7, 0x2c3026, 12); br.rotation.z = Math.PI / 2; br.position.set(2.9, 0.02, 0); cr.add(br); hot.push(br);
+    const mb = cyl(0.16, 0.16, 0.55, 0x23261f, 12); mb.rotation.z = Math.PI / 2; mb.position.set(5.4, 0.02, 0); cr.add(mb);   // дульне гальмо
+    for (const k of [-0.12, 0.05, 0.2]) for (const sd of [-1, 1]) cr.add(box(0.07, 0.12, 0.05, 0x111111, 5.4 + k, 0.02, sd * 0.165));
+    cr.add(box(0.6, 0.5, 0.5, 0x2f3527, -1.0, -0.05, 0));                                               // казенник
+    /* щит із вирізом під ствол */
+    for (const sd of [-1, 1]) { const shd = oc(box(0.07, 1.25, 0.95, OL, 0.75, 1.05, sd * 0.62)); shd.rotation.y = sd * 0.18; shd.rotation.z = 0.08; up.add(shd); }
+    up.add(oc(box(0.07, 0.45, 0.4, OL, 0.75, 0.55, 0)));
+    up.add(box(0.4, 0.35, 0.2, 0x22251c, -0.3, 1.0, 0.6));                                              // приціл
+    g.add(zmark(-0.1, 1.15, 0.65, 0.5, 0)); g.add(zmark(-0.1, 1.15, -0.65, 0.5, Math.PI));
+    /* ящики й постріли поруч */
+    for (let i = 0; i < 5; i++) { const c = box(0.95, 0.32, 0.42, 0x6d6a3a, -2.6 + (i % 2) * 0.15, 0.16 + Math.floor(i / 2) * 0.33, 2.2 + (i % 2) * 0.5, T.wood); c.rotation.y = 0.2; g.add(c); }
+    for (let i = 0; i < 6; i++) { const sl = cyl(0.06, 0.06, 0.9, 0xb08a3a, 8); sl.rotation.z = Math.PI / 2; sl.position.set(-1.6, 0.07, 2.7 + i * 0.14); g.add(sl); }
+    g.add(box(1.4, 0.06, 1.2, 0x3d3a2c, -3.0, 0.03, -1.8));                                             // гільзи/плита
   } else if (type === 'heli') {
     const body = sh(new THREE.Mesh(new THREE.SphereGeometry(1.3, 14, 10), smat(0xffffff, { map: T.camo }))); body.scale.set(2.2, 1, 1); body.position.y = 0.2; g.add(body); hot.push(body);
     const tail = cyl(0.25, 0.45, 6.5, 0x55603f, 8); tail.rotation.z = Math.PI / 2; tail.position.set(-5, 0.6, 0); g.add(tail);
@@ -720,7 +773,11 @@ class Game {
       if (k) { this.input.keys[k] = true; e.preventDefault(); }
       if (e.code === 'Space' && !e.repeat) this.dropPressed();
       if (e.code === 'KeyC') this.toggleCam();
+      if (e.code === 'KeyB' && this.bonus) this.bonus.activate();
       if (e.code === 'KeyT') this.toggleThermal();
+      if (e.code === 'KeyX' && !e.repeat) this.toggleHover();
+      if (e.code === 'KeyZ' && !e.repeat) this.cycleZoom();
+      if (e.code === 'KeyH' && !e.repeat) this.toggleRth();
       if (e.code === 'Escape' || e.code === 'KeyP') this.ui.pause();
     });
     addEventListener('keyup', e => { const k = map[e.code]; if (k) this.input.keys[k] = false; });
@@ -775,7 +832,7 @@ class Game {
     const addT = (d, convoy) => {
       const v = makeVehicle(d.t); const y = d.t === 'bridge' ? this.world.lowH(d.x, d.z) - 1.8 : d.t === 'boat' ? this.world.waterY(d.x, d.z) + 0.1 : this.world.height(d.x, d.z);
       v.g.position.set(d.x, y, d.z); v.g.rotation.y = d.rot != null ? d.rot : hash2(d.x | 0, d.z | 0, 3) * 6.28; sc.add(v.g);
-      const RAD = { btr: 4.6, tigr: 3.6, msta: 4.8, shahed: 4.6, hq: 6, bridge: 11, loco: 6.5, wagon: 6.5, fuel: 6.5, heli: 6.5, sam: 4.6, rebst: 4.5, gun: 3.8, boat: 4.2, tank: 4.2, bmp: 4.2, truck: 4.2, mlrs: 4.2 };
+      const RAD = { btr: 4.6, tigr: 3.6, msta: 4.8, shahed: 4.6, hq: 6, bridge: 16, loco: 6.5, wagon: 6.5, fuel: 6.5, heli: 6.5, sam: 4.6, rebst: 4.5, gun: 3.8, boat: 4.2, tank: 4.2, bmp: 4.2, truck: 4.2, mlrs: 4.2 };
       const TOP = { bridge: 6, loco: 5.5, wagon: 5.5, fuel: 5, heli: 3, rebst: 4, hq: 3.5 };
       const t = { d, type: d.t, g: v.g, hot: v.hot, alive: true, main: !!d.main, shoots: !!d.sh, rad: RAD[d.t] || 3.6, top: TOP[d.t] || 3.5, y0: d.t === 'bridge' ? 2.5 : -1, hp: d.hp || 1, maxHp: d.hp || 1, pos: v.g.position, convoy };
       if (d.t === 'gun') t.fireT = 2 + Math.random() * 4;
@@ -851,8 +908,9 @@ class Game {
       battery: m.battery, ammo: m.ammo ? Math.max(1, m.ammo + k.ammo) : 0, used: 0, alive: true, signal: 100, lost: 0, expo: 0, steer: 0, climb: 0
     };
     this.camMode = kind === 'bomber' ? 1 : 0;
+    this.drone.hover = false; this.drone.ammo0 = this.drone.ammo; this.drone.kits = 1; this.zoom = 1; this.rth = null; this.jewel = 0; this.kitMsg = false; this.apasT = 0;
     if (this.droneView) this.droneView.setEnv(E);
-    this.bombs = []; this.wrecks = []; this.wind = new V3(...(m.wind ? [m.wind[0], 0, m.wind[1]] : [0, 0, 0])).multiplyScalar(k.wind);
+    this.bombs = []; this.wrecks = []; this.bridgeFall = null; this.wind = new V3(...(m.wind ? [m.wind[0], 0, m.wind[1]] : [0, 0, 0])).multiplyScalar(k.wind);
     this.dronesLeft = m.drones ? m.drones - 1 + k.drones : 0; this.dronesUsed = 1;
     this.t = 0; this.destroyed = 0; this.hits = 0; this.over = false; this.shake = 0; this.msgT = 0; this.tracers = [];
     this.nv = m.thermal ? 1 : 0; this.thermal = !!m.thermal; this.applyThermal();
@@ -878,7 +936,7 @@ class Game {
     this.bombM = new THREE.MeshLambertMaterial({ color: 0x3a3f2c, emissive: 0x000000 });
 
     /* ворожі FPV-перехоплювачі й наші FPV, що летять на ворога */
-    if (window.Donbas) { this.efpv = new window.Donbas.EnemyFPV(this); this.ffpv = new window.Donbas.FriendlyFPV(this); this.recon = new window.Donbas.Recon(this); } else { this.efpv = this.ffpv = this.recon = null; }
+    if (window.Donbas) { this.efpv = new window.Donbas.EnemyFPV(this); this.ffpv = new window.Donbas.FriendlyFPV(this); this.recon = new window.Donbas.Recon(this); this.bonus = new window.Donbas.Bonus(this); } else { this.efpv = this.ffpv = this.recon = this.bonus = null; }
     this.ui.setup(this);
     this.resize();
     this.sfx.unlock(); this.sfx.motorStart(); if (this.reb.length) this.sfx.staticStart();
@@ -890,7 +948,8 @@ class Game {
     this.running = false;
     { const fm = document.getElementById('fpsMeter'); if (fm) fm.hidden = true; }
     if (!this.world) return;
-    this.efpv = this.ffpv = this.recon = null;
+    if (this.bonus) this.bonus.dispose();
+    this.efpv = this.ffpv = this.recon = this.bonus = null;
     this.sfx.motorStop(); this.sfx.staticStop();
     this.world.dispose(); this.fx.dispose(); this.world = null;
     const keep = [];
@@ -944,6 +1003,14 @@ class Game {
     }
     return null;
   }
+  tickBridge(dt){
+    if (this.bridgeFall) { /* обвал середнього прольоту у воду, крайні прогинаються */
+      const B = this.bridgeFall; B.t += dt; const k = Math.min(1, B.t / 1.6), e = k * k;
+      const mid = B.spans[1]; mid.position.y = -6.5 * e; mid.rotation.z = 0.32 * e; mid.rotation.x = 0.08 * e;
+      B.spans[0].rotation.z = -0.06 * e; B.spans[0].position.y = -0.6 * e; B.spans[2].rotation.z = 0.07 * e; B.spans[2].position.y = -0.7 * e;
+      if (k >= 1) this.bridgeFall = null;
+    }
+  }
   explodeAt(p, big){
     this.fx.explosion(p, big);
     const dist = p.distanceTo(this.drone.pos);
@@ -985,7 +1052,11 @@ class Game {
     if (this.m.hunt) { this.huntScore(t); if (!t.ev) setTimeout(() => this.running && !this.over && this.huntSpawn(), 1800); }
     if (t.rebZone) { this.scene.remove(t.rebZone.gr); this.reb = this.reb.filter(z => z !== t.rebZone); this.ui.message('РЕБ ЗНИЩЕНО — ЗВ\'ЯЗОК ЧИСТИЙ!', 1.8, 'good'); }
     if (t.type === 'fuel') { setTimeout(() => this.fx.explosion(t.pos.clone().add(new V3(3, 3, 0)), true), 250); setTimeout(() => this.fx.explosion(t.pos.clone().add(new V3(-3, 4, 1)), true), 600); }
-    if (t.type === 'bridge') t.g.children.forEach(c => { if (c.position.y > 3) { c.position.y -= 3; c.rotation.z += c.position.x > 0 ? -0.22 : 0.22; c.position.x *= 1.05; } });
+    if (t.type === 'bridge') {
+      const sp = t.g.userData.spans;
+      if (sp) { this.bridgeFall = { spans: sp, t: 0 }; for (let i = 0; i < 4; i++) setTimeout(() => this.running && this.fx.explosion(t.pos.clone().add(new V3((Math.random() - 0.5) * 16, 4, (Math.random() - 0.5) * 6)), i === 0), i * 220); }
+      else t.g.children.forEach(c => { if (c.position.y > 3) { c.position.y -= 3; c.rotation.z += c.position.x > 0 ? -0.22 : 0.22; c.position.x *= 1.05; } });
+    }
     if (t.g.userData.vehicle && window.Vehicles && window.Vehicles.wreck) {
       /* реалістичне руйнування: зрив башти, уламки, обгоряння (js/vehicles.js) */
       try { this.wrecks.push(window.Vehicles.wreck(t, this.wctx())); } catch (e) { console.warn('wreck', e); }
@@ -1004,6 +1075,73 @@ class Game {
     this.fx.burn(t.pos.clone().add(new V3((Math.random() - 0.5) * 6, t.type === 'bridge' ? 4.5 : 1, 0)), 12);
     this.ui.message((t.type === 'bridge' ? 'МІСТ ПОШКОДЖЕНО' : 'ЦІЛЬ ПОШКОДЖЕНО') + ' · ' + (t.maxHp - t.hp) + '/' + t.maxHp, 1.6, 'warn'); this.ui.kill(t);
   }
+  /* ---------- функції справжніх дронів ---------- */
+  modeOsd(){
+    const e = document.getElementById('modeTxt'), D = this.drone; if (!e || !D) return;
+    e.textContent = D.kind === 'bomber' ? 'MAVIC' + (this.zoom > 1 ? ' · ZOOM ' + this.zoom + '×' : ' · СКИД') + (this.rth ? ' · RTH' : '') : 'FPV 7"' + (D.hover ? ' · ANGLE · ЗАВИС' : '');
+    document.querySelectorAll('.hovb').forEach(b => b.classList.toggle('on', !!D.hover));
+    document.querySelectorAll('.rthb').forEach(b => b.classList.toggle('on', !!this.rth));
+    document.querySelectorAll('.zoomb').forEach(b => { b.textContent = '🔍 ' + (this.zoom || 1) + '×'; b.classList.toggle('on', this.zoom > 1); });
+  }
+  toggleHover(){
+    const D = this.drone; if (!D || D.kind !== 'fpv' || !D.alive || this.over) return;
+    D.hover = !D.hover; this.ui.message(D.hover ? 'РЕЖИМ ANGLE · ЗАВИСАННЯ' : 'РЕЖИМ ACRO · ПОЛІТ', 1.1); this.modeOsd();
+  }
+  cycleZoom(){
+    const D = this.drone; if (!D || D.kind !== 'bomber' || this.over) return;
+    const Z = [1, 2, 4, 8]; this.zoom = Z[(Z.indexOf(this.zoom) + 1) % Z.length]; this.ui.message('ZOOM ' + this.zoom + '×', 0.8); this.modeOsd();
+  }
+  toggleRth(){
+    const D = this.drone; if (!D || D.kind !== 'bomber' || !D.alive || this.over) return;
+    if (this.rth) { if (this.rth.ph === 'reload') return; this.rth = null; this.ui.message('RTH СКАСОВАНО', 1); }
+    else { this.rth = { ph: 'fly', t: 0 }; this.ui.message('🏠 ПОВЕРНЕННЯ ДОДОМУ', 1.4); }
+    this.modeOsd();
+  }
+  rthStep(dt, inp){
+    const D = this.drone, W = this.world, m = this.m, R = this.rth;
+    const manual = Math.abs(inp.x) + Math.abs(inp.y) + Math.abs(inp.up) > 0.35;
+    if (manual && (R.ph === 'fly' || R.ph === 'land')) { this.rth = null; this.ui.message('RTH СКАСОВАНО — РУЧНЕ КЕРУВАННЯ', 1.2); this.modeOsd(); return; }
+    const hx = m.start.x, hz = m.start.z, dx = hx - D.pos.x, dz = hz - D.pos.z, dist = Math.hypot(dx, dz), gy = W.height(D.pos.x, D.pos.z);
+    inp.x = 0; inp.y = 0; inp.up = 0; inp.boost = false;
+    if (R.ph === 'fly') {
+      const want = Math.atan2(-dz, dx); let da = want - D.yaw; while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
+      D.yaw += clamp(da, -dt * 1.8, dt * 1.8);
+      inp.y = Math.abs(da) < 0.6 ? clamp(dist / 14, 0.15, 1) : 0; inp.boost = dist > 60;
+      inp.up = clamp((gy + 25 - D.pos.y) / 6, 0, 1);
+      if (dist < 3.5) R.ph = 'land';
+    } else if (R.ph === 'land') {
+      D.vel.x *= 0.9; D.vel.z *= 0.9; inp.up = clamp(-(D.pos.y - gy - 1.3) / 4, -1.4, 0);
+      if (D.pos.y < gy + 1.4) { R.ph = 'reload'; R.t = 0; D.vel.set(0, 0, 0); this.ui.message('ПОСАДКА · МІНЯЄМО БАТАРЕЮ' + (D.ammo < D.ammo0 && D.kits > 0 ? ' Й ЧІПЛЯЄМО СКИДИ' : ''), 3.5, 'good'); }
+    } else if (R.ph === 'reload') {
+      R.t += dt; D.vel.set(0, 0, 0); D.pos.y = Math.max(D.pos.y, gy + 1.2);
+      if (R.t > 4) {
+        D.battery = m.battery; this.lowBat = false;
+        if (D.ammo < D.ammo0 && D.kits > 0) { D.kits--; D.ammo = D.ammo0; this.kitMsg = false; this.ui.ammo(); this.ui.message('ЗАРЯДЖЕНО · ' + D.ammo + ' СКИДІВ · ЗЛІТ', 1.8, 'good'); }
+        else this.ui.message(D.kits > 0 ? 'БАТАРЕЮ ЗАМІНЕНО · ЗЛІТ' : 'БАТАРЕЮ ЗАМІНЕНО · ЗАПАСНИХ СКИДІВ БІЛЬШЕ НЕМАЄ', 1.8, 'good');
+        R.ph = 'up';
+      }
+    } else if (R.ph === 'up') {
+      inp.up = 1; if (D.pos.y > gy + Math.max(20, m.start.alt * 0.8)) { this.rth = null; this.modeOsd(); }
+    }
+  }
+  apasWarn(t){ if (this.t - this.apasT > 1.6) { this.apasT = this.t; this.ui.message('⚠ ' + t, 0.9, 'warn'); this.sfx.warn(); } }
+  /* удар під сітку — ювелірна робота */
+  jewelHit(C){
+    this.jewel = (this.jewel || 0) + 1; this.dronesLeft++;
+    if (this.world.dz) this.world.dz.tearNet(C, true);
+    if (this.m.hunt) { this.points += 400; this.ui.points(400, 1, true); }
+    setTimeout(() => this.running && this.ui.message('💎 ЮВЕЛІРНО! УДАР ПІД СІТКУ · +1 ДРОН' + (this.m.hunt ? ' · +400' : ' · +500 ОЧОК'), 2.6, 'good'), 350);
+  }
+  /* влучання в маскувальну сітку: 2 влучання по одній сітці добивають техніку під нею */
+  netStrike(C, p, small){
+    const dz = this.world.dz;
+    this.fx.explosion(p, !small); this.sfx.boom(p.distanceTo(this.drone.pos)); this.shake = Math.max(this.shake, 0.5);
+    const n = dz.tearNet(C);
+    const under = this.targets.filter(t => t.alive && !t.fly && dz.underCanopy(C, t.pos));
+    if (n >= 2) { if (under.length) this.hits++; under.forEach(t => this.kill(t)); }
+    else { under.forEach(t => this.fx.burn(t.pos.clone().add(new V3(0, 1, 0)), 14)); this.ui.message('ВЛУЧАННЯ ПО СІТЦІ 1/2 — ЩЕ ОДНЕ ДОБʼЄ ТЕХНІКУ', 2.2, 'warn'); }
+    return n;
+  }
   need(){ return this.m.hunt ? Infinity : this.m.need || 0; }
   destroyedCount(){ return this.m.mainOnly ? this.targets.filter(t => t.main && !t.alive).length : this.destroyed; }
 
@@ -1013,7 +1151,8 @@ class Game {
     const D = this.drone;
     const res = { win, reason, time: Math.round(this.t * 10) / 10, battery: Math.max(0, Math.round(D.battery)), used: D.used, ammo: this.m.ammo || 0, destroyed: this.destroyed, hits: this.hits, rings: this.rings.filter(r => r.done).length, drones: this.dronesUsed, escaped: this.convoy ? this.convoy.escaped : 0 };
     res.points = this.points; res.stars = win ? this.m.stars(res) : 0;
-    res.score = this.m.hunt ? this.points : Math.round((win ? 1000 : 0) + this.destroyed * 500 + res.rings * 150 + res.battery * 10 + Math.max(0, this.timeLimit - this.t) * 8 + (this.dronesLeft || 0) * 300);
+    res.jewel = this.jewel || 0;
+    res.score = this.m.hunt ? this.points : Math.round((this.jewel || 0) * 500 + (win ? 1000 : 0) + this.destroyed * 500 + res.rings * 150 + res.battery * 10 + Math.max(0, this.timeLimit - this.t) * 8 + (this.dronesLeft || 0) * 300);
     setTimeout(() => { this.running = false; this.sfx.motorStop(); this.sfx.staticStop(); this.ui.end(res); }, (delay || 1.6) * 1000);
   }
   crash(what){
@@ -1040,8 +1179,8 @@ class Game {
     const D = this.drone, m = this.m;
     this.dronesLeft--; this.dronesUsed++;
     D.pos.set(m.start.x, this.world.height(m.start.x, m.start.z) + m.start.alt, m.start.z);
-    D.yaw = m.start.yaw; D.speed = 0; D.vel.set(0, 0, 0); D.battery = m.battery; D.alive = true; D.lost = 0; D.signal = 100; D.steer = 0; D.climb = 0; D.roll = 0;
-    this.lowBat = false; this.sfx.motorStart();
+    D.yaw = m.start.yaw; D.speed = 0; D.vel.set(0, 0, 0); D.battery = m.battery; D.alive = true; D.lost = 0; D.signal = 100; D.steer = 0; D.climb = 0; D.roll = 0; D.hover = false;
+    this.lowBat = false; this.modeOsd(); this.sfx.motorStart();
     this.ui.respawn(this.dronesUsed, this.dronesLeft);
   }
 
@@ -1136,6 +1275,7 @@ class Game {
     return { x: clamp(x, -1, 1), y: clamp(y, -1, 1), up: clamp(up, -1, 1), boost };
   }
   update(dt){
+    this.tickBridge(dt);
     const D = this.drone, W = this.world, m = this.m;
     W.tick(dt);
     if (this.kc) {
@@ -1185,14 +1325,18 @@ class Game {
         D.steer = lerp(D.steer, inp.x, dt * (reb > 0.1 ? 3 : 7));
         D.climb = lerp(D.climb, inp.y * inv, dt * 6);
         D.yaw -= D.steer * 1.75 * S * dt;
-        const target = (inp.boost && D.battery > 3 ? 40 : 24) * this.k.spd;
-        D.speed = lerp(D.speed, target, dt * 1.6);
+        if (D.hover && inp.boost) { D.hover = false; this.modeOsd(); }
+        const target = D.hover ? 0 : (inp.boost && D.battery > 3 ? 40 : 24) * this.k.spd;
+        D.speed = lerp(D.speed, target, dt * (D.hover ? 2.4 : 1.6));
         const pitch = D.climb * 0.55;
         D.vel.set(Math.cos(D.yaw) * Math.cos(pitch), Math.sin(pitch), -Math.sin(D.yaw) * Math.cos(pitch)).multiplyScalar(D.speed);
+        /* режим ANGLE / зависання: на малій швидкості стік вгору-вниз керує газом */
+        if (D.hover) { D.vel.y += D.climb * 5 * clamp(1 - D.speed / 12, 0, 1); D.battery -= dt * 0.25 * this.k.bat; }
         D.roll = lerp(D.roll, D.steer * 0.55, dt * 6);
         D.battery -= dt * (0.62 + (inp.boost ? 0.75 : 0)) * this.k.bat;
         D.camPitchT = (this.camMode ? -0.6 : -0.05) + pitch * 0.85;
       } else {
+        if (this.rth) this.rthStep(dt, inp);
         D.steer = lerp(D.steer, inp.x, dt * 6);
         D.yaw -= D.steer * 1.2 * S * dt;
         const fwd = new V3(Math.cos(D.yaw), 0, -Math.sin(D.yaw));
@@ -1204,6 +1348,13 @@ class Game {
         D.battery -= dt * (0.33 + (inp.boost ? 0.25 : 0)) * this.k.bat;
         D.camPitchT = this.camMode ? -(Math.PI / 2 - this.baseFov * Math.PI / 180 * 0.32) : -0.12;
         if (D.pos.y + D.vel.y * dt > W.height(D.pos.x, D.pos.z) + 160) D.vel.y = Math.min(0, D.vel.y);
+        /* датчики перешкод (APAS): гальмують перед деревом, будинком, дротами й землею */
+        if (!this.rth || this.rth.ph === 'fly') {
+          const hv = Math.hypot(D.vel.x, D.vel.z);
+          if (hv > 1.5) { const pr = D.pos.clone(); pr.x += D.vel.x * 0.8; pr.z += D.vel.z * 0.8; const ob = W.collide(pr, 0.7); if (ob) { D.vel.x *= -0.15; D.vel.z *= -0.15; this.apasWarn('ПЕРЕШКОДА — ГАЛЬМУЮ'); } }
+          const gy = W.height(D.pos.x + D.vel.x * 0.5, D.pos.z + D.vel.z * 0.5);
+          if (D.vel.y < 0 && D.pos.y + D.vel.y * 0.6 < gy + 1.6 && !(this.rth && this.rth.ph !== 'fly')) { D.vel.y = 0; this.apasWarn('ДАТЧИК: ЗЕМЛЯ ПОРУЧ'); }
+        }
       }
       D.pos.addScaledVector(D.vel, dt);
       // межа зони
@@ -1224,6 +1375,8 @@ class Game {
           const d = Math.hypot(D.pos.x - t.pos.x, D.pos.z - t.pos.z), dy = D.pos.y - t.pos.y;
           if (t.fly ? (t.g.visible && D.pos.distanceTo(t.pos) < t.rad) : (d < t.rad && dy < t.top + 1 && dy > t.y0)) {
             if (m.mode === 'kamikaze') {
+              const jc = !t.fly && W.dz && W.dz.canopyOver && W.dz.canopyOver(D.pos);
+              if (jc) this.jewelHit(jc);
               D.alive = false; this.sfx.motorStop();
               const hp = t.fly ? t.pos.clone() : t.pos.clone().setY(Math.max(t.pos.y + 1, Math.min(D.pos.y, t.pos.y + t.top)));
               this.explodeAt(hp, true);
@@ -1237,7 +1390,12 @@ class Game {
           }
         }
         const hit = W.collide(D.pos, 0.35);
-        if (hit && D.alive) {
+        if (hit === 'сітка' && D.alive && m.mode === 'kamikaze' && W.dz && W.dz.lastNet) {
+          const C = W.dz.lastNet; D.alive = false; this.sfx.motorStop();
+          const n = this.netStrike(C, D.pos.clone());
+          this.ui.lost(n >= 2 ? 'СІТКУ ЗІРВАНО' : 'ВЛУЧАННЯ ПО СІТЦІ · 1/2', n >= 2 ? 'Друге влучання — техніку під навісом уражено' : 'Ще одне влучання по цій сітці добʼє техніку');
+          this.afterDroneLost('Дрони закінчилися — не всі цілі знищено');
+        } else if (hit && D.alive) {
           this.fx.explosion(D.pos.clone(), false); this.sfx.boom(0);
           if (m.mode === 'kamikaze') { this.ui.lost('ВТРАТА СИГНАЛУ', 'Дрон зачепив ' + (hit === 'земля' ? 'землю' : hit === 'дерево' ? 'дерево' : hit === 'дроти' ? 'дроти' : 'будинок')); D.alive = false; this.sfx.motorStop(); this.afterDroneLost('Дрон розбився, не долетівши до цілі'); }
           else this.crash(hit);
@@ -1327,6 +1485,8 @@ class Game {
       }
       const p = b.mesh.position;
       let boom = p.y <= W.height(p.x, p.z);
+      if (W.dz && W.dz.netBlock(p) && W.dz.lastNet) { this.scene.remove(b.mesh); b.mesh.traverse(o => { if (o.geometry) o.geometry.dispose(); }); this.bombs.splice(i, 1); this.netStrike(W.dz.lastNet, p.clone(), true); continue; }
+      if (W.dz && W.dz.netBlock(p)) { this.scene.remove(b.mesh); b.mesh.traverse(o => { if (o.geometry) o.geometry.dispose(); }); this.bombs.splice(i, 1); this.fx.small(p.clone(), 1.2); this.ui.message('СКИД ЗАСТРЯГ У СІТЦІ — ТРЕБА FPV ПІД НЕЇ', 1.6, 'warn'); continue; }
       for (const t of this.targets) if (t.alive && Math.hypot(p.x - t.pos.x, p.z - t.pos.z) < t.rad && p.y < t.pos.y + (t.top || 3.5) && p.y > t.pos.y + (t.y0 > 0 ? t.y0 : -3)) boom = true;
       if (boom || b.t > 15) {
         this.scene.remove(b.mesh); b.mesh.traverse(o => { if (o.geometry) o.geometry.dispose(); }); this.bombs.splice(i, 1);
@@ -1336,7 +1496,10 @@ class Game {
     }
     if (!this.over && m.mode === 'drop') {
       if (this.destroyedCount() >= this.need()) { this.ui.message('ЗАВДАННЯ ВИКОНАНО!', 2, 'good'); this.finish(true, '', 2.4); }
-      else if (D.ammo <= 0 && !this.bombs.length && !this.over) {
+      else if (D.ammo <= 0 && !this.bombs.length && !this.over && D.kits > 0 && !this.rth) {
+        if (!this.kitMsg) { this.kitMsg = true; this.ui.message('СКИДИ СКІНЧИЛИСЯ · H / 🏠 — ДОДОМУ ПО ЗАПАСНИЙ КОМПЛЕКТ', 3.5, 'warn'); this.sfx.warn(); }
+      }
+      else if (D.ammo <= 0 && !this.bombs.length && !this.over && D.kits <= 0) {
         const conv = this.convoy ? 0 : 1;
         if (conv || this.targets.filter(t => t.alive).length) this.finish(false, 'Закінчилися боєприпаси', 1.5);
       }
@@ -1418,7 +1581,7 @@ class Game {
     this.shake = Math.max(0, this.shake - dt * 1.8);
     const sh = this.shake * 0.05, wob = D.kind === 'fpv' ? Math.sin(this.t * 31) * 0.002 + Math.sin(this.t * 17) * 0.002 : Math.sin(this.t * 2.1) * 0.003;
     this.camera.rotation.set(D.camPitch + (Math.random() - 0.5) * sh + wob, D.yaw - Math.PI / 2 + (Math.random() - 0.5) * sh, -D.roll + (Math.random() - 0.5) * sh * 0.5);
-    const fovT = this.baseFov + (D.kind === 'fpv' ? clamp((D.speed - 24) / 16, 0, 1) * 12 : 0);
+    const fovT = D.kind === 'fpv' ? this.baseFov + clamp((D.speed - 24) / 16, 0, 1) * 12 : 2 * Math.atan(Math.tan(this.baseFov * Math.PI / 360) / (this.zoom || 1)) * 180 / Math.PI;
     if (Math.abs(this.camera.fov - fovT) > 0.05) { this.camera.fov = lerp(this.camera.fov, fovT, dt * 4); this.camera.updateProjectionMatrix(); }
     this.sky.position.copy(D.pos);
     if (this.stars) this.stars.position.copy(D.pos);
@@ -1452,6 +1615,7 @@ class Game {
     if (this.efpv) this.efpv.update(dt);
     if (this.ffpv) this.ffpv.update(dt);
     if (this.recon) this.recon.update(dt);
+    if (this.bonus) this.bonus.update(dt);
     this.ui.frame(dt, { agl, reb });
   }
   tracer(a, b){
