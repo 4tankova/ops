@@ -7,6 +7,7 @@
 <style>
 :root{--acc:#ffc83d;--bg:#11160d;--ink:#f4efe2;--mut:#a9a48f}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
 html,body{margin:0;height:100%;background:radial-gradient(ellipse at 50% 30%,#26301b,#0b0f08);color:var(--ink);font-family:system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;overflow:hidden}
 #join{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center;z-index:5;background:inherit}
 #join h1{margin:0;letter-spacing:.12em;color:var(--acc)}
@@ -63,13 +64,14 @@ function setMode(kind){ $('ll').textContent = kind === 'bomber' ? 'висота 
 $('go').onclick = connect;
 /* стіки: з'являються там, де торкнувся */
 function stick(zone, base, set){
-  let id = null, ox = 0, oy = 0; const R = 64, knob = base.firstElementChild;
+  let id = null, ox = 0, oy = 0; const R = 64, knob = base.firstElementChild, right = zone.id === 'zr';
+  const home = () => { base.style.left = (right ? 56 : 44) + '%'; base.style.top = '60%'; };
   const move = e => { if (e.pointerId !== id) return; let dx = e.clientX - ox, dy = e.clientY - oy; const l = Math.hypot(dx, dy); if (l > R) { dx *= R / l; dy *= R / l; } knob.style.transform = `translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px))`; set(dx / R, dy / R); };
-  zone.addEventListener('pointerdown', e => { if (e.target.closest('.b')) return; id = e.pointerId; ox = e.clientX; oy = e.clientY; base.style.left = ox + 'px'; base.style.top = oy + 'px'; base.style.display = 'block'; zone.setPointerCapture(id); move(e); });
+  zone.addEventListener('pointerdown', e => { if (e.target.closest('.b')) return; id = e.pointerId; ox = e.clientX; oy = e.clientY; const r = zone.getBoundingClientRect(); base.style.left = (ox - r.left) + 'px'; base.style.top = (oy - r.top) + 'px'; try { zone.setPointerCapture(id); } catch (er) {} move(e); });
   zone.addEventListener('pointermove', move);
-  const up = e => { if (e.pointerId !== id) return; id = null; knob.style.transform = ''; set(0, 0); base.style.left = (zone === $('zl') ? 22 : 78) + 'vw'; base.style.top = '58vh'; };
+  const up = e => { if (e.pointerId !== id) return; id = null; knob.style.transform = ''; set(0, 0); home(); };
   zone.addEventListener('pointerup', up); zone.addEventListener('pointercancel', up);
-  base.style.left = (zone === $('zl') ? 22 : 78) + 'vw'; base.style.top = '58vh';
+  home();
 }
 stick($('zl'), $('bl'), (x, y) => { S.lx = x; S.ly = y; });
 stick($('zr'), $('br'), (x, y) => { if (!tiltOn) { S.rx = x; S.ry = y; } });
