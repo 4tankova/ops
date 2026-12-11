@@ -100,21 +100,23 @@ class Donbas {
     /* маскувальні навіси над технікою: під них треба залітати збоку (лише для FPV-місій) */
     this.canopies = [];
     const COVER = ['gun', 'msta', 'mlrs', 'tank', 'sam', 'bmp', 'truck', 'btr'];
-    if (m.drone === 'fpv' && m.mode === 'kamikaze' && (m.n || 0) >= 4 && m.canopy !== 0) {
+    const DF = W.m.diff != null ? W.m.diff : 1, CAN_P = [0.25, 0.4, 0.6][DF], CAN_MAX = [2, 3, 4][DF];
+    if (m.drone === 'fpv' && m.mode === 'kamikaze' && ((m.n || 0) >= (DF >= 2 ? 3 : 4) || m.canopyAll) && m.canopy !== 0) {
       const el = (m.targets || []).filter(t => COVER.includes(t.t) && !t.route && !(m.convoy && m.convoy.path && t.conv));
       el.forEach((t, i) => {
-        const must = t.t === 'gun' && (m.n || 0) >= 6;
-        if (!must && r() > 0.4) return;
-        if (this.canopies.length >= 3) return;
+        const must = (t.t === 'gun' && (m.n || 0) >= 6) || m.canopyAll || t.cover;
+        if (!must && r() > CAN_P) return;
+        if (this.canopies.length >= (m.canopyAll ? 5 : CAN_MAX)) return;
         const big = ['msta', 'mlrs', 'sam', 'tank'].includes(t.t);
-        const sx = W.m.start ? W.m.start.x : 0, sz = W.m.start ? W.m.start.z : 0, toS = Math.atan2(sz - t.z, sx - t.x);
+        const sx = W.m.start ? W.m.start.x : 0, sz = W.m.start ? W.m.start.z : 0, toS = t.open != null ? t.open : Math.atan2(sz - t.z, sx - t.x);
         this.canopies.push({ x: t.x, z: t.z, ry: (t.rot || 0), hw: big ? 7 : 5.5, hd: big ? 5 : 4.5, h: big ? 4.4 : 3.6, openA: toS + (r() - 0.5) * 1.2 });
       });
     }
     /* «сітки» над дорогами (не на дорозі колони) */
     this.nets = [];
     const conv = m.convoy && m.convoy.path;
-    const nn = m.nets != null ? m.nets : (m.n && m.n < 3 ? 0 : 2);
+    (m.netList || []).forEach(([A, B]) => this.nets.push({ a: A, b: B, hw: 4.2, h: 4.6 }));
+    const nn = m.netList ? 0 : m.nets != null ? m.nets : (m.n && m.n < 3 ? 0 : 2);
     const roads = (W.roads || []).filter(p => p !== conv && p.length > 1 && !(W.cityPlans || []).some(P => P.streets && P.streets.includes(p)));
     for (let i = 0, tries = 0; i < nn && roads.length && tries < 30; tries++) {
       const p = roads[(r() * roads.length) | 0], k = (r() * (p.length - 1)) | 0, [ax, az] = p[k], [bx, bz] = p[k + 1], L = Math.hypot(bx - ax, bz - az);
@@ -331,7 +333,7 @@ class Donbas {
       for (let t = 0; t < 400 && pts.length < 70; t++) {
         const x = (r() - 0.5) * 1000, z = (r() - 0.5) * 1000, c = this.cell(x, z);
         if (this.fieldType(c.iu, c.iv) !== 1 || Math.abs(c.du) < 16 || Math.abs(c.dv) < 14) continue;
-        if (W.flat.some(f => Math.hypot(x - f.x, z - f.z) < f.r + 8) || W.roadDist(x, z) < 8 || (m.targets || []).some(q => Math.hypot(q.x - x, q.z - z) < 12)) continue;
+        if (W.flat.some(f => Math.hypot(x - f.x, z - f.z) < f.r + 8) || W.roadDist(x, z) < 8 || (m.targets || []).some(q => Math.hypot(q.x - x, q.z - z) < 12) || (W.courseBlock && W.courseBlock(x, z))) continue;
         pts.push([x, z]);
       }
       if (pts.length) {
@@ -350,7 +352,10 @@ class Donbas {
       if (Math.abs(x) > 560 || Math.abs(z) > 560 || Math.hypot(x - m.start.x, z - m.start.z) < 90) continue;
       if (W.flat.some(f => Math.hypot(x - f.x, z - f.z) < f.r + 15) || W.roadDist(x, z) < 10 || this.inPond(x, z, 8) || this.onHeap(x, z, 1.1)) continue;
       const v3 = window.Vehicles.make(['tank', 'bmp', 'btr', 'tigr', 'truck', 'mlrs'][(r() * 6) | 0]);
-      const gg = v3.g; gg.position.set(x, W.height(x, z) - 0.2, z); gg.rotation.set((r() - 0.5) * 0.2, r() * 6, (r() - 0.5) * 0.25);
+      const gg = v3.g, ry = r() * 6, c = Math.cos(ry), sn = Math.sin(ry), H = (lx, lz) => W.height(x + lx * c + lz * sn, z - lx * sn + lz * c);
+      const px = H(3, 0), mx = H(-3, 0), pz = H(0, 1.4), mz = H(0, -1.4);
+      gg.rotation.order = 'YXZ'; gg.rotation.set(Math.atan((mz - pz) / 2.8) + (r() - 0.5) * 0.08, ry, Math.atan((px - mx) / 6) + (r() - 0.5) * 0.1);
+      gg.position.set(x, Math.max(H(0, 0), (px + mx + pz + mz) / 4) - 0.25, z);
       gg.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.setRGB(0.2, 0.18, 0.17); o.material.roughness = 1; if (o.material.emissive) o.material.emissive.setHex(0); } });
       if (gg.userData.turret && r() < 0.6) { const t = gg.userData.turret; t.position.x += (r() - 0.5) * 6; t.position.z += (r() - 0.5) * 6; t.position.y -= 0.6; t.rotation.set(r() * 1.5, r() * 6, r() * 1.2); }
       grp.add(gg); W.trees.push({ x, z, r: 3.4, h: W.height(x, z) + 2.6 }); W.addGrid(W.trees.length - 1);
@@ -395,7 +400,7 @@ class Donbas {
       if (Math.abs(d - s.hw) < t && p.y < top && p.y > gy + 0.6) return true; // бокова сітка
     }
     for (const C of (this.canopies || [])) {
-      if (C.hits >= 2) continue;
+      if (C.torn) continue;
       const [lx, lz] = this.canLocal(C, p); if (Math.abs(lx) > C.hw + 1 + t || Math.abs(lz) > C.hd + 1 + t) continue;
       this.lastNet = C;
       const gy = this.W.height(C.x, C.z), top = gy + C.h;
@@ -411,16 +416,17 @@ class Donbas {
   }
   /* дрон зараз під цілою сіткою-навісом? */
   canopyOver(p){
-    for (const C of (this.canopies || [])) { if (C.hits >= 2) continue; const [lx, lz] = this.canLocal(C, p); if (Math.abs(lx) < C.hw + 0.3 && Math.abs(lz) < C.hd + 0.3 && p.y < this.W.height(C.x, C.z) + C.h - 0.2) return C; }
+    for (const C of (this.canopies || [])) { if (C.torn) continue; const [lx, lz] = this.canLocal(C, p); if (Math.abs(lx) < C.hw + 0.3 && Math.abs(lz) < C.hd + 0.3 && p.y < this.W.height(C.x, C.z) + C.h - 0.2) return C; }
     return null;
   }
   /* чи стоїть точка під навісом C */
   underCanopy(C, p){ const [lx, lz] = this.canLocal(C, p); return Math.abs(lx) < C.hw + 1 && Math.abs(lz) < C.hd + 1; }
   /* влучання по сітці: 1-е — дірка й обвисання, 2-е (або all) — сітку зірвано */
-  tearNet(C, all){
-    C.hits = all ? 2 : (C.hits || 0) + 1;
-    if (!C.g) return C.hits;
-    if (C.hits >= 2) {
+  tearNet(C, all, need){
+    need = need || 2; const was = C.torn; C.hits = all ? Math.max(need, C.hits || 0) : (C.hits || 0) + 1;
+    if (C.hits >= need) C.torn = true;
+    if (!C.g || was) return C.hits;
+    if (C.torn) {
       C.g.children.forEach(o => { o.visible = false; });
       const rag = C.roof.clone(); rag.material = C.roof.material.clone(); rag.material.color.setHex(0x2a2620); rag.scale.set(0.45, 0.35, 1); rag.position.set((Math.random() - 0.5) * C.hw, 0.25, (Math.random() - 0.5) * C.hd); rag.rotation.z = Math.random() * 3; rag.visible = true; C.g.add(rag);
     } else {
@@ -433,7 +439,7 @@ class Donbas {
   netBlock(p){
     this.lastNet = null;
     for (const s of (this.netSegs || [])) { const [l, d, L] = this.netLocal(s, p); if (l < 0 || l > L || d > s.hw) continue; const top = this.W.height(p.x, p.z) + s.h; if (p.y < top + 0.3 && p.y > top - 0.9) return true; }
-    for (const C of (this.canopies || [])) { if (C.hits >= 2) continue; const [lx, lz] = this.canLocal(C, p); if (Math.abs(lx) > C.hw + 0.5 || Math.abs(lz) > C.hd + 0.5) continue; const top = this.W.height(C.x, C.z) + C.h; if (p.y < top + 0.3 && p.y > top - 0.9) { this.lastNet = C; return true; } }
+    for (const C of (this.canopies || [])) { if (C.torn) continue; const [lx, lz] = this.canLocal(C, p); if (Math.abs(lx) > C.hw + 0.5 || Math.abs(lz) > C.hd + 0.5) continue; const top = this.W.height(C.x, C.z) + C.h; if (p.y < top + 0.3 && p.y > top - 0.9) { this.lastNet = C; return true; } }
     return false;
   }
   /* сховки для рідкісного бонусу: під сітками й у розбитих хатах */
@@ -521,7 +527,7 @@ class EnemyFPV {
 /* ============ наші FPV: пролітають у бік ворога (атмосфера) ============ */
 class FriendlyFPV {
   constructor(game){
-    this.G = game; const m = game.m; this.on = !!m.n && m.n >= 3 && m.mode !== 'rings'; this.next = 12 + Math.random() * 10; this.list = [];
+    this.G = game; const m = game.m; this.on = !!m.n && m.n >= 3 && m.mode !== 'rings' && !m.train; this.next = 12 + Math.random() * 10; this.list = [];
   }
   update(dt){
     if (!this.on) return;
@@ -691,7 +697,7 @@ function witchMesh(){
 class Bonus {
   constructor(G){
     this.G = G; this.item = null; this.held = false; this.witches = []; this.bombs = [];
-    const m = G.m, W = G.world, chance = m.bonusChance != null ? m.bonusChance : m.mode === 'rings' ? 0 : m.hunt ? 0.5 : (m.n || 0) >= 3 ? 0.3 : 0;
+    const m = G.m, W = G.world, chance = m.bonusChance != null ? m.bonusChance : (m.mode === 'rings' ? 0 : m.hunt ? 0.5 : (m.n || 0) >= 3 ? 0.3 : 0) * (G.k && G.k.bonusK || 1);
     const spots = W.dz ? W.dz.hideSpots() : [];
     if (spots.length && Math.random() < chance) this.place(spots[(Math.random() * spots.length) | 0]);
     this.btn = null;
@@ -720,7 +726,7 @@ class Bonus {
     if (!this.held || this.G.over) return;
     this.held = false; if (this.btn) { this.btn.remove(); this.btn = null; }
     const G = this.G, D = G.drone, W = G.world;
-    const ts = G.targets.filter(t => t.alive && !t.fly).sort((a, b) => a.pos.distanceTo(D.pos) - b.pos.distanceTo(D.pos)).slice(0, 3);
+    const ts = G.targets.filter(t => t.alive && !t.fly).sort((a, b) => a.pos.distanceTo(D.pos) - b.pos.distanceTo(D.pos)).slice(0, (G.k && G.k.witches) || 3);
     if (!ts.length) { G.ui.message('🧹 ЦІЛЕЙ ДЛЯ ВІДЬОМ НЕМАЄ', 1.5, 'warn'); this.held = true; this.ui(); return; }
     G.ui.message('🧹 ВІДЬМИ ЗАХОДЯТЬ НА ЦІЛЬ!', 2.2, 'good'); G.sfx.warn && G.sfx.warn();
     ts.forEach((t, i) => {

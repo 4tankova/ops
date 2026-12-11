@@ -33,7 +33,7 @@ button{font:inherit;cursor:pointer;border:0;color:inherit}
 .logo{font-weight:900;font-size:clamp(56px,14vw,120px);line-height:.85;letter-spacing:.02em;background:linear-gradient(180deg,#fff,var(--sand) 50%,var(--khaki));-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 6px 20px rgba(0,0,0,.6))}
 .logo-sub{font-weight:800;letter-spacing:.45em;color:var(--accent);font-size:clamp(14px,3.6vw,22px);margin-right:-.45em}
 .tag{color:var(--muted);font-size:.9rem;margin-top:2px}
-.modes{display:grid;grid-template-columns:1fr 1fr;gap:14px;width:min(720px,100%);margin-top:22px}
+.modes{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;width:min(900px,100%);margin-top:22px}
 .mode{position:relative;text-align:left;border-radius:20px;padding:18px;min-height:150px;overflow:hidden;background:linear-gradient(160deg,rgba(61,74,43,.9),rgba(15,22,11,.95));border:1px solid rgba(201,178,124,.35);display:flex;flex-direction:column;gap:6px;box-shadow:0 14px 40px rgba(0,0,0,.45)}
 .mode b{font-size:1.5rem;font-weight:900;letter-spacing:.06em}
 .mode small{color:var(--muted);font-weight:600;font-size:.82rem}
@@ -220,7 +220,7 @@ input.in:focus{border-color:var(--accent)}
   .bubble::before{display:none}
 }
 @media (max-height:500px){
-  .hero{padding-top:0}.logo{font-size:64px}.modes{margin-top:10px}.mode{min-height:110px}
+  .hero{padding-top:0}.logo{font-size:52px}.modes{margin-top:8px;gap:10px}.mode{min-height:96px;padding:12px 14px;gap:3px}.mode b{font-size:1.15rem}.mode small{font-size:.72rem}.mode img{width:78px}.tag{margin:2px 0}
   .bwrap img{width:180px}
   .cb{width:54px;height:54px}.cb.big{width:80px;height:80px}
   .bl{bottom:12px;left:auto;right:240px}
@@ -248,7 +248,7 @@ input.in:focus{border-color:var(--accent)}
 .logo-sub{animation:subIn 1.2s ease-out .25s both}.hero .logo-sub:nth-of-type(3){animation-delay:.55s}
 @keyframes subIn{0%{opacity:0;letter-spacing:1.2em}100%{opacity:1}}
 .tag{animation:fadeUp .8s ease-out .8s both}
-.modes .mode{animation:cardUp .7s cubic-bezier(.2,.8,.2,1) both}.modes .mode:nth-child(1){animation-delay:.9s}.modes .mode:nth-child(2){animation-delay:1.05s}
+.modes .mode{animation:cardUp .7s cubic-bezier(.2,.8,.2,1) both}.modes .mode:nth-child(1){animation-delay:.9s}.modes .mode:nth-child(2){animation-delay:1.05s}.modes .mode:nth-child(3){animation-delay:1.2s}
 @keyframes cardUp{0%{opacity:0;transform:translateY(40px) scale(.96)}100%{opacity:1;transform:none}}
 @keyframes fadeUp{0%{opacity:0;transform:translateY(12px)}100%{opacity:1;transform:none}}
 .mode{transition:transform .25s,box-shadow .25s,border-color .25s}
@@ -294,6 +294,12 @@ body.live3d #menu .hero::before,body.live3d #menu .hero::after{content:none}
 .stab.on{background:linear-gradient(180deg,rgba(255,217,112,.22),rgba(245,166,35,.14));color:#fff;box-shadow:inset 0 0 0 1px rgba(255,200,61,.45)}
 .spage{display:flex;flex-direction:column;gap:12px}
 .setcol{display:flex;flex-direction:column;gap:7px;font-weight:700;font-size:.92rem}
+.sh{margin:14px 0 2px;font-size:1rem;color:var(--accent)}
+.axes{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px}.axes:empty{display:none}
+.ax{font-size:.72rem;color:var(--muted);background:rgba(0,0,0,.3);border-radius:8px;padding:4px 6px}.ax i{display:block;height:6px;border-radius:3px;background:rgba(255,255,255,.12);position:relative;margin-top:3px;overflow:hidden}.ax i b{position:absolute;top:0;bottom:0;left:50%;background:var(--accent)}.ax.on{color:#fff}
+.pmap{display:grid;gap:6px}.pmap .row{display:flex;align-items:center;gap:8px;font-size:.85rem;font-weight:700}.pmap select,.inp{background:rgba(0,0,0,.4);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:8px;padding:6px 8px;font:inherit}.pmap .row span{flex:1}.inp{width:min(320px,55vw)}
+.calbox{background:rgba(255,200,61,.1);border:1px solid rgba(255,200,61,.4);border-radius:12px;padding:10px 12px;font-weight:700}
+.phonebox{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.pcode{font-family:var(--osd);font-size:2rem;letter-spacing:.2em;color:var(--accent)}
 .segs{display:flex;flex-wrap:wrap;gap:6px}
 .segb{flex:1 1 auto;min-width:64px;padding:8px 10px;border-radius:10px;font-weight:800;font-size:.8rem;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:#e8e4d6;transition:.15s}
 .segb.on{background:linear-gradient(180deg,#ffd970,#f5a623);color:#2a1a00;border-color:#ffd970;box-shadow:0 4px 14px rgba(255,190,60,.3)}
@@ -386,10 +392,11 @@ body.live3d #menu .hero::before,body.live3d #menu .hero::after{content:none}
     <div class="logo-sub">4 ОВМБр ПРЕДСТАВЛЯЄ</div>
     <div class="logo">РІНО</div>
     <div class="logo-sub">ОПЕРАЦІЯ</div>
-    <div class="tag">FPV-дрони · 29 місій · нескінченне полювання</div>
+    <div class="tag">FPV-дрони · 35 місій · полювання · тренування</div>
     <div class="modes">
-      <button class="mode" id="modeSky"><b>НЕБО</b><small>FPV, скиди, перехоплення, ешелони, ЗРК · 29 місій</small><span class="stars" id="skyStars">★ 0 / 75</span><img src="img/drone.webp" alt=""></button>
+      <button class="mode" id="modeSky"><b>НЕБО</b><small>FPV, скиди, перехоплення, ешелони, ЗРК · 35 місій</small><span class="stars" id="skyStars">★ 0 / 75</span><img src="img/drone.webp" alt=""></button>
       <button class="mode" id="modeHunt"><span class="soon">НОВЕ</span><b>ПОЛЮВАННЯ</b><small>Нескінченний режим · рейтинг очок</small><span class="stars" id="huntBest">Рекорд: 0</span><img src="img/pig-smug.webp" alt=""></button>
+      <button class="mode" id="modeTrain"><span class="soon">НОВЕ</span><b>ТРЕНУВАННЯ</b><small>Полігон: кільця, вікна, кран, зависання, посадка · 20 вправ</small><span class="stars" id="trainStars">★ 0 / 60</span><img src="img/rino-point.webp" alt=""></button>
     </div>
   </div>
   <div class="foot">4 ОВМБр за підтримки відділу ППП та ЦВС · Слава Україні!</div>
@@ -462,6 +469,24 @@ body.live3d #menu .hero::before,body.live3d #menu .hero::after{content:none}
     <div class="set">Чутливість керування <input type="range" id="sSens" min="0.5" max="1.8" step="0.1"></div>
     <div class="set">Інверсія «вгору/вниз» (FPV) <button class="tog" id="sInv"></button></div>
     <div class="set">Кінокамера в момент удару <button class="tog" id="sKc"></button></div>
+    <h3 class="sh">🎮 Геймпад або справжній пульт</h3>
+    <div class="set">Пристрій <b id="pDev" class="muted">не підключено</b></div>
+    <div class="setcol"><span>Тип пристрою</span><div class="segs" id="pType"></div></div>
+    <div id="pAxes" class="axes"></div>
+    <div id="pRc">
+      <div class="set">Пульт RC: призначення осей <button class="btn small primary" id="pCal">🎯 Калібрувати</button></div>
+      <div id="pCalBox" class="calbox" hidden></div>
+      <div id="pMap" class="pmap"></div>
+      <div class="set">Газ із пружиною (стік газу повертається в центр) <button class="tog" id="pSpring"></button></div>
+    </div>
+    <div class="set">Мертва зона стіків <span class="rng"><input type="range" id="pDead" min="0" max="0.25" step="0.01"><b id="pDeadV"></b></span></div>
+    <div class="set">Вібрація <button class="tog" id="pVib"></button></div>
+    <p class="muted small" id="pHelp"></p>
+    <h3 class="sh">📱 Телефон як геймпад</h3>
+    <p class="muted small">Телефон і комп’ютер мають бути в інтернеті (найкраще — одна Wi-Fi мережа). Відкрий на телефоні посилання або скануй QR-код.</p>
+    <div class="set">Адреса гри <input id="pBase" class="inp" placeholder="https://…github.io/…/"></div>
+    <div class="set"><button class="btn" id="pPhone">📱 Підключити телефон</button><button class="btn small" id="pPhoneOff" hidden>Відключити</button></div>
+    <div class="phonebox" id="pPhoneBox" hidden><div id="pQr"></div><div><div id="pPst" class="muted"></div><div id="pCode" class="pcode"></div><div id="pUrl" class="muted small" style="word-break:break-all"></div></div></div>
   </div>
   <div class="spage" data-p="snd" hidden>
     <div class="set">Звук <button class="tog" id="sSnd"></button></div>
@@ -498,7 +523,9 @@ window.FPV_STATS_URL = 'https://script.google.com/macros/s/AKfycbyFiz9SoOm0A29VW
 <script src="js/sprites.js"></script>
 <script src="js/account.js"></script>
 <script src="js/audio.js"></script>
+<script src="js/input.js"></script>
 <script src="js/missions.js"></script>
+<script src="js/training.js"></script>
 <script src="js/look.js"></script>
 <script src="js/vehicles_ao.js"></script>
 <script src="js/vehicles_models.js"></script><script src="js/vehicles.js"></script>

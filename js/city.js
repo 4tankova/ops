@@ -268,6 +268,13 @@ function propAt(name, x, z, ry, opt){
   const g = PR.make(name), o = opt || {}, s = o.s || 1;
   const y = (o.y != null ? o.y : CW.height(x, z)) - (o.sink || 0.05);
   g.position.set(x, y, z); g.rotation.set(o.rx || 0, ry, o.rz || 0); g.scale.set(o.sx || s, o.sy || s, o.sz || s);
+  /* авто й уламки — по рельєфу (без «висіння» над схилом і провалів у землю) */
+  if (/^(vaz|dana|car_)/.test(name) && o.y == null) {
+    const b = PR.size(name), hx = Math.max(0.8, (b.max.x - b.min.x) / 2 * 0.85), hz = Math.max(0.6, (b.max.z - b.min.z) / 2 * 0.85), c = Math.cos(ry), sn = Math.sin(ry);
+    const H = (lx, lz) => CW.height(x + lx * c + lz * sn, z - lx * sn + lz * c), px = H(hx, 0), mx = H(-hx, 0), pz = H(0, hz), mz = H(0, -hz);
+    g.rotation.order = 'YXZ'; g.rotation.set(Math.atan((mz - pz) / (2 * hz)), ry, Math.atan((px - mx) / (2 * hx)));
+    g.position.y = Math.max(CW.height(x, z), (px + mx + pz + mz) / 4) - (o.sink || 0.05);
+  }
   if (o.burnt) g.traverse(m => { if (m.isMesh) { m.material = m.material.clone(); m.material.color.multiplyScalar(0.28); m.material.roughness = 1; } });
   CW.group.add(g);
   if (o.box !== false) {
