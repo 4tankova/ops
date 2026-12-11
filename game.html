@@ -27,6 +27,11 @@ button{font:inherit;cursor:pointer;border:0;color:inherit}
 .bar{display:flex;align-items:center;gap:8px;padding:max(12px,env(safe-area-inset-top)) 16px 8px;max-width:1100px;width:100%;margin:0 auto}
 .chip{display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.15);border-radius:999px;padding:7px 12px 7px 8px;font-weight:700;font-size:.85rem;backdrop-filter:blur(6px)}
 .chip .dot{width:9px;height:9px;border-radius:50%;background:var(--good);box-shadow:0 0 8px var(--good)}
+.chip.upd{border-color:var(--accent);color:var(--accent);padding:7px 14px;cursor:pointer;animation:updPulse 1.6s ease-in-out infinite}@keyframes updPulse{50%{box-shadow:0 0 0 6px rgba(255,200,61,.18),0 0 22px rgba(255,200,61,.55)}}
+#updM{position:fixed;inset:0;z-index:200;background:#050704;opacity:0;transition:opacity .35s}#updM.on{opacity:1}#updFx{position:absolute;inset:0;width:100%;height:100%}
+.updTxt{position:absolute;left:50%;top:calc(50% - 10px);transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;pointer-events:none}
+.updLogo{font-weight:900;letter-spacing:.3em;font-size:.8rem;color:var(--muted)}#updPct{font-family:var(--osd);font-size:clamp(2.4rem,7vw,4.2rem);color:#fff;text-shadow:0 0 22px rgba(255,200,61,.7)}#updStage{font-weight:800;color:var(--accent);font-size:1rem}#updVer{color:var(--muted);font-family:var(--osd);font-size:.75rem}
+.updrow{margin-top:4px}
 .grow{flex:1}
 .ic{width:42px;height:42px;border-radius:50%;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.15);font-size:1.1rem;display:grid;place-items:center}
 .hero{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:10px 16px 24px;gap:6px}
@@ -384,6 +389,7 @@ body.live3d #menu .hero::before,body.live3d #menu .hero::after{content:none}
     <button class="chip" id="meChip"><span class="dot"></span><span id="meNick">Позивний</span></button>
     <span class="chip" id="onlineChip" hidden>👥 <span id="onlineN">0</span> у грі</span>
     <span class="grow"></span>
+    <button class="chip upd" id="updChip" hidden>🔄 Оновлення</button>
     <button class="ic" id="rateBtn" title="Рейтинг">🏆</button>
     <button class="ic" id="hangBtn" title="Ангар">🛠</button>
     <button class="ic" id="setBtn" title="Налаштування">⚙️</button>
@@ -493,6 +499,7 @@ body.live3d #menu .hero::before,body.live3d #menu .hero::after{content:none}
     <div class="set">Музика в меню <button class="tog" id="sMus"></button></div>
   </div>
   <p class="muted" id="sCode"></p>
+  <div class="set updrow"><span id="sVer" class="muted"></span><button class="btn small" id="sUpd">🔄 Оновити гру</button></div>
   <button class="btn primary" id="sClose">Готово</button>
 </div></div>
 
@@ -513,28 +520,29 @@ body.live3d #menu .hero::before,body.live3d #menu .hero::after{content:none}
 </div></div>
 
 <div id="toast"></div>
+<div id="updM" hidden><canvas id="updFx"></canvas><div class="updTxt"><div class="updLogo">РІНО · ОНОВЛЕННЯ</div><b id="updPct">0%</b><span id="updStage"></span><small id="updVer"></small></div></div>
 <audio id="music" src="audio/main.mp3" loop preload="none"></audio>
 
 <script>
 /* ↓↓↓ Адреса сервера гри (Apps Script, закінчується на /exec). Порожньо — гра працює без загального рейтингу. ↓↓↓ */
 window.FPV_STATS_URL = 'https://script.google.com/macros/s/AKfycbyFiz9SoOm0A29VWqFnrTEtNjTgWkUIOqNLlrO5_10w1e37cuGytR4xzEd6I0e7b6Hd/exec';
 </script>
-<script src="js/three.min.js"></script>
-<script src="js/sprites.js"></script>
-<script src="js/account.js"></script>
-<script src="js/audio.js"></script>
-<script src="js/input.js"></script>
-<script src="js/missions.js"></script>
-<script src="js/training.js"></script>
-<script src="js/look.js"></script>
-<script src="js/vehicles_ao.js"></script>
-<script src="js/vehicles_models.js"></script><script src="js/vehicles.js"></script>
-<script src="js/dron_model.js"></script>
-<script src="js/dron3d.js"></script>
-<script src="js/city.js"></script>
-<script src="js/props_models.js"></script><script src="js/props.js"></script><script src="js/donbas.js"></script><script src="js/fpv.js"></script>
-<script src="js/main.js"></script>
-<script src="js/menuscene.js"></script>
+<script>
+/* Завантажувач із версіями: браузер бере свіжі файли щоразу, як змінюється version.json (більше не треба чистити кеш вручну). */
+(function(){
+  var V = '2026.12.11.1', A = '2026.12.11', N = '', F = '';
+  try {
+    var q = new URLSearchParams(location.search).get('v') || ''; if (q.charAt(0) === 'f') F = q;
+    if (location.protocol.indexOf('http') === 0) { var x = new XMLHttpRequest(); x.open('GET', 'version.json?t=' + Date.now(), false); x.send(); if (x.status === 200) { var j = JSON.parse(x.responseText); V = j.v || V; A = j.a || A; N = j.notes || ''; } }
+  } catch (e) {}
+  window.RINO_VER = V; window.RINO_ASSETS = A; window.RINO_NOTES = N;
+  var heavy = /three\.min|_models|vehicles_ao|sprites|dron_model/;
+  ['three.min', 'sprites', 'account', 'audio', 'input', 'missions', 'training', 'look', 'vehicles_ao', 'vehicles_models', 'vehicles', 'dron_model', 'dron3d', 'city', 'props_models', 'props', 'donbas', 'fpv', 'main', 'menuscene', 'update'].forEach(function(n){
+    var v = heavy.test(n) ? A : V + (F ? '-' + F : '');
+    document.write('<script src="js/' + n + '.js?v=' + encodeURIComponent(v) + '"><\/script>');
+  });
+})();
+</script>
 
 <script>
 /* живий фон меню: дим, спалахи на обрії, дрони з вогниками, трасери */
