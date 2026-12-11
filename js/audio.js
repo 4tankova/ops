@@ -1,4 +1,3 @@
-/* Звуки, згенеровані в браузері (без файлів): мотор дрона, вибух, перешкоди РЕБ, сигнали. */
 window.Sfx = class Sfx {
   constructor(){ this.ctx = null; this.on = true; this.vol = 0.8; }
   unlock(){
@@ -6,7 +5,7 @@ window.Sfx = class Sfx {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     const c = this.ctx = new AC();
     this.master = c.createGain(); this.master.gain.value = this.on ? this.vol : 0; this.master.connect(c.destination);
-    // білий шум для вибухів і перешкод
+
     const len = c.sampleRate * 2, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     this.noiseBuf = buf;

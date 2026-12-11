@@ -1,11 +1,10 @@
 (function(){
 'use strict';
-const Game = window.Game, Defense = window.Defense, Sfx = window.Sfx, mm = window.mm, DIFFS = window.DIFFS;
-const SKY = window.MISSIONS, LAND = window.RMISSIONS, TRAIN = window.TRAIN || [];
+const Game = window.Game, Sfx = window.Sfx, mm = window.mm, DIFFS = window.DIFFS;
+const SKY = window.MISSIONS, TRAIN = window.TRAIN || [];
 let MODE = 'sky';
-const LIST = () => MODE === 'sky' ? SKY : MODE === 'train' ? TRAIN : LAND;
-const LID = (m, d) => (MODE === 'land' ? window.rlevelId : window.levelId)(m, d);
-/* РІНО: Операція — меню, брифінг, OSD, керування, результати, рейтинг. */
+const LIST = () => MODE === 'train' ? TRAIN : SKY;
+const LID = (m, d) => window.levelId(m, d);
 
 const $ = id => document.getElementById(id);
 const Acc = window.RinoAccount;
@@ -13,14 +12,12 @@ const SKEY = 'rino-ops-v1';
 const touch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 if (!touch) document.body.classList.add('kbd');
 
-/* ---------- збережений прогрес ---------- */
 let P = (() => { try { return JSON.parse(localStorage.getItem(SKEY)) || {}; } catch (e) { return {}; } })();
 P.stars = P.stars || {}; P.best = P.best || {}; P.set = Object.assign({ sens: 1, invert: false, quality: touch ? 'low' : 'high', sound: true, music: true, diff: 1, killcam: true }, P.set || {});
 if (window.RinoInput) { window.RinoInput.setCfg(P.set.pad); P.set.pad = window.RinoInput.cfg; }
 P.bb = P.bb || 0; P.up = Object.assign({ bat: 0, eng: 0, boom: 0, ant: 0, ammo: 0 }, P.up || {}); P.hunt = P.hunt || {};
 const saveP = () => { try { localStorage.setItem(SKEY, JSON.stringify(P)); } catch (e) {} };
 
-/* ---------- графіка: пресети й автовизначення пристрою ---------- */
 const GFX_PRESETS = {
   low:   { res: 0.6,  shadows: 0, dist: 0.75, trees: 0.5,  grass: false, fx: 0, aa: false, fps: 30, bg3d: false, clouds: false },
   med:   { res: 0.85, shadows: 1, dist: 0.9,  trees: 0.75, grass: false, fx: 1, aa: true,  fps: 60, bg3d: true,  clouds: true },
@@ -54,14 +51,12 @@ function show(id){ ['menu', 'missions', 'brief'].forEach(s => $(s).hidden = s !=
 function el(t, c, txt){ const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; }
 const fmt = s => mm(s);
 
-/* ---------- звук і музика ---------- */
 const sfx = new Sfx(); sfx.setOn(P.set.sound);
 const music = $('music'); music.volume = 0.45;
 function musicOn(v){ if (v && P.set.sound && P.set.music) music.play().catch(() => {}); else music.pause(); }
 addEventListener('pointerdown', () => { sfx.unlock(); if (!$('menu').hidden || !$('missions').hidden) musicOn(true); }, { once: true });
 
-/* ---------- гра ---------- */
-let game, def, active = null, cur = null;
+let game, active = null, cur = null;
 const UI = {
   setup(g){
     const D = g.drone, b = D.kind === 'bomber';
@@ -103,7 +98,7 @@ const UI = {
   pause(){ if (!active || !active.running || active.over) return; active.pause(true); $('pauseM').hidden = false; },
   frame(dt, o){
     const g = game, D = g.drone;
-    // шум РЕБ
+
     $('noise').style.opacity = (o.reb * 0.9).toFixed(2);
     if (o.reb > 0.02) drawNoise($('noise'), o.reb);
     $('horizon').style.transform = 'translateY(' + (D.camPitch * 220).toFixed(0) + 'px) rotate(' + (D.roll * 57).toFixed(1) + 'deg)';
@@ -154,7 +149,6 @@ const UI = {
 };
 function distTo(t){ return t ? game.drone.pos.distanceTo(t.pos) : 0; }
 
-/* шум відеосигналу */
 function drawNoise(c, k){
   const x = c.getContext('2d'), d = x.createImageData(c.width, c.height), a = d.data;
   for (let i = 0; i < a.length; i += 4) { const v = Math.random() * 255; a[i] = a[i + 1] = a[i + 2] = v; a[i + 3] = Math.random() < k ? 255 : 0; }
@@ -163,7 +157,6 @@ function drawNoise(c, k){
 }
 function noiseLoop(c, alive, k){ const f = () => { if (!alive()) return; drawNoise(c, k); requestAnimationFrame(f); }; f(); }
 
-/* ---------- керування дотиком ---------- */
 (() => {
   const z = $('stickZone'), st = $('stick'), kn = $('knob'); let id = null, ox = 0, oy = 0;
   z.addEventListener('pointerdown', e => { id = e.pointerId; ox = e.clientX; oy = e.clientY; st.style.display = 'block'; st.style.left = ox + 'px'; st.style.top = oy + 'px'; try { z.setPointerCapture(id); } catch (er) {} move(e); });
@@ -182,8 +175,43 @@ function rotateHint(){ $('rotate').hidden = !(touch && innerHeight > innerWidth 
 addEventListener('resize', rotateHint);
 setInterval(() => { $('rotate').hidden = true; }, 6000);
 
-/* ---------- екрани ---------- */
+const DAY = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const DMODS = [
+  { t: 'Нічна зміна', d: 'летиш уночі з тепловізором', ok: m => m.env !== 'night', a: m => { m.env = 'night'; } },
+  { t: 'Шквальний вітер', d: 'пориви зносять дрон і скиди', a: m => { m.gust = 2.2; if (m.drone === 'bomber') m.wind = [((m.wind || [0, 0])[0]) * 1.5 + 1.4, ((m.wind || [0, 0])[1]) * 1.5 + 0.8]; } },
+  { t: 'Півбатареї', d: 'старт з половиною заряду', a: m => { m.battery = Math.min(m.battery || 100, 50); } },
+  { t: 'Без бусту', d: 'прискорення не працює', ok: m => m.drone === 'fpv', a: m => { m.noBoost = true; } },
+  { t: 'Посилений РЕБ', d: 'глушіння сильніше й ширше', ok: m => !m.fiber, a: m => { const t0 = (m.targets || [])[0] || { x: 0, z: 0 }; m.reb = m.reb && m.reb.length ? m.reb.map(r => [r[0], r[1], r[2] * 1.35]) : [[t0.x, t0.z, 170]]; } },
+  { t: 'Мисливці', d: 'ворожі FPV і розвідка активніші', ok: m => !m.flyers, a: m => { m.efpv = true; m.recon = true; } }];
+function dailyMission(){
+  const key = DAY(); let h = 2166136261; for (const ch of key) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+  const rnd = () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return (h >>> 0) / 4294967296; };
+  let top = 0; SKY.forEach(m => { if (inMode('sky', () => maxStars(m)) > 0) top = Math.max(top, m.n); });
+  const pool = SKY.filter(m => m.n <= Math.max(3, top + 1));
+  const base = pool[Math.floor(rnd() * pool.length)];
+  const mods = DMODS.filter(x => !x.ok || x.ok(base)), mod = mods[Math.floor(rnd() * mods.length)];
+  const m = Object.assign({}, base, { daily: true, day: key, mod: mod.t });
+  mod.a(m);
+  const T = m.mode === 'drop' ? { t: 'ammo', v: (m.need || 3) + 1, txt: 'Не більше ' + ((m.need || 3) + 1) + ' скидів' } : m.mode === 'kamikaze' && m.drones ? { t: 'drones', v: m.need || 1, txt: 'Кожен дрон у ціль' } : { t: 'bat', v: 25, txt: 'Фініш із зарядом ≥ 25%' };
+  const ts = Math.round(m.time * 0.6);
+  m.tasks = [T, { t: 'time', s: ts, txt: 'Швидше за ' + Math.floor(ts / 60) + ':' + String(ts % 60).padStart(2, '0') }];
+  m.hint3 = () => '☆ ' + m.tasks.map(x => x.txt).join('  ☆ ') + '. Кожне завдання +1 зірка';
+  m.goal = base.goal + ' · ' + mod.t.toLowerCase();
+  m.brief = 'Завдання дня. Умова: ' + mod.t.toLowerCase() + ', ' + mod.d + '. ' + base.brief;
+  return m;
+}
+function dailyState(){ const d = P.daily || {}, today = DAY(), y = DAY(new Date(Date.now() - 864e5)); return { done: d.last === today, streak: d.last === today || d.last === y ? d.streak || 0 : 0 }; }
+const DREW = s => 150 + 30 * Math.min(s, 5);
+function drawDaily(){
+  const b = $('dailyBtn'); if (!b) return;
+  const m = dailyMission(), st = dailyState();
+  $('dailyT').textContent = m.title + ' · ' + m.mod;
+  if (st.done) { const t = new Date(); t.setHours(24, 0, 0, 0); const left = Math.max(0, t - Date.now()); $('dailyD').textContent = '✅ Виконано! Нове завдання через ' + Math.floor(left / 36e5) + ' год ' + Math.floor(left % 36e5 / 6e4) + ' хв'; b.classList.add('done'); }
+  else { $('dailyD').textContent = 'Нагорода +' + DREW(st.streak) + ' 🎖' + (st.streak ? ' · серія ' + st.streak + ' дн. 🔥' : ' · почни серію'); b.classList.remove('done'); }
+  b.onclick = () => { MODE = 'sky'; brief(dailyMission()); };
+}
 function drawMenu(){
+  drawDaily();
   $('meNick').textContent = Acc.me && Acc.me.nick ? Acc.me.nick : 'Обрати позивний';
   $('skyStars').textContent = inMode('sky', () => '★ ' + totalStars() + ' / ' + MAXS());
   if ($('trainStars')) $('trainStars').textContent = inMode('train', () => '★ ' + totalStars() + ' / ' + MAXS());
@@ -192,10 +220,10 @@ function drawMenu(){
 function drawMissions(){
   drawMissionsBB();
   $('mStars').textContent = totalStars() + ' / ' + MAXS();
-  $('mTitle').textContent = MODE === 'sky' ? 'Небо · місії' : MODE === 'train' ? 'Тренування · полігон' : 'Рубіж · місії';
+  $('mTitle').textContent = MODE === 'train' ? 'Тренування · полігон' : 'Небо · місії';
   const DT = $('diffTabs'); DT.textContent = ''; DT.hidden = MODE === 'train';
   DIFFS.forEach(d => { const b = el('button', d.k === P.set.diff ? 'on' : '', (d.k === 0 ? '🟢 ' : d.k === 1 ? '🟡 ' : '🔴 ') + d.name); b.onclick = () => { P.set.diff = d.k; saveP(); drawMissions(); }; DT.appendChild(b); });
-  $('diffNote').textContent = MODE === 'train' ? 'Полігон для відпрацювання пілотування: кільця, ворота, вікна, зависання, кран, посадка, скиди. Кожне додаткове завдання — +1 зірка. Складність тут не діє, покращення з Ангару теж.' : ['Більше заряду, скидів і часу, слабший РЕБ і вітер, ворог стріляє гірше, +1 дрон. Сітку пробиває 1 влучання, менше навісів, 2 запасні комплекти скидів, бонус частіше.', 'Як задумано: сітку пробивають 2 влучання, 1 запасний комплект скидів.', 'Швидше сідає батарея, сильніший РЕБ і вітер, влучний ворог, менше часу й скидів. Більше навісів, сітку пробивають 3 влучання, без запасних скидів, датчики Мавіка лише попереджають, бонус рідше, але удар під сітку дає більше очок.'][P.set.diff] + ' Окремий рейтинг для кожного рівня складності.';
+  $('diffNote').textContent = MODE === 'train' ? 'Полігон для відпрацювання пілотування: кільця, ворота, вікна, зависання, кран, посадка, скиди. Кожне додаткове завдання дає +1 зірку. Складність тут не діє, покращення з Ангару теж.' : ['Більше заряду, скидів і часу, слабший РЕБ і вітер, ворог стріляє гірше, +1 дрон. Сітку пробиває 1 влучання, менше навісів, 2 запасні комплекти скидів, бонус частіше.', 'Як задумано: сітку пробивають 2 влучання, 1 запасний комплект скидів.', 'Швидше сідає батарея, сильніший РЕБ і вітер, влучний ворог, менше часу й скидів. Більше навісів, сітку пробивають 3 влучання, без запасних скидів, датчики Мавіка лише попереджають, бонус рідше, але удар під сітку дає більше очок.'][P.set.diff] + ' Окремий рейтинг для кожного рівня складності.';
   const L = $('mlist'); L.textContent = '';
   const envName = { autumn: 'ОСІНЬ', winter: 'ЗИМА', dusk: 'СУТІНКИ', night: 'НІЧ', summer: 'ЛІТО', dawn: 'СВІТАНОК', overcast: 'ХМАРНО' };
   LIST().forEach(m => {
@@ -204,7 +232,7 @@ function drawMissions(){
     const tags = el('div'); tags.appendChild(el('span', 'env', envName[m.env])); tags.appendChild(el('span', 'env', m.flyers ? 'ПЕРЕХОПЛЕННЯ' : m.drone === 'fpv' ? 'FPV' : m.train ? 'MAVIC' : 'СКИД'));
     const extra = m.tag ? m.tag : m.fiber ? 'ОПТОВОЛОКНО' : m.rail ? 'ЕШЕЛОН' : m.rivers ? 'РІЧКА' : (m.targets || []).some(t => t.t === 'sam') ? 'ЗРК' : (m.targets || []).some(t => t.reb) ? 'РЕБ-СТАНЦІЇ' : m.trenches ? 'ОКОПИ' : '';
     if (extra) tags.appendChild(el('span', 'env', extra));
-    c.append(tags, el('b', '', m.title), el('div', 'pl', m.place), el('div', 'goal', open ? (MODE === 'land' ? 'Зброя: ' + m.towers.map(k => window.TOWERS[k].icon).join(' ') : m.goal) : '🔒 Пройдіть попередню місію'));
+    c.append(tags, el('b', '', m.title), el('div', 'pl', m.place), el('div', 'goal', open ? m.goal : '🔒 Пройдіть попередню місію'));
     const s = el('div', 'st'); const lid = LID(m, P.set.diff), n = P.stars[lid] || 0;
     s.append(el('div', '', '★'.repeat(n) + '☆'.repeat(3 - n)), el('span', '', P.best[lid] ? 'рекорд ' + fmt(P.best[lid]) : ''));
     c.appendChild(s);
@@ -215,17 +243,10 @@ function drawMissions(){
 function brief(m){
   cur = m; show('brief'); musicOn(true);
   $('bImg').src = 'img/rino-' + (m.pose || 'salute') + '.webp';
-  $('bK').textContent = (m.train ? 'ВПРАВА ' : 'МІСІЯ ') + m.n + ' · ' + m.place.toUpperCase() + ' · ' + diffName().toUpperCase();
+  $('bK').textContent = (m.daily ? '🎯 ЗАВДАННЯ ДНЯ · ' + m.mod.toUpperCase() : m.train ? 'ВПРАВА ' + m.n : 'МІСІЯ ' + m.n) + ' · ' + m.place.toUpperCase() + ' · ' + diffName().toUpperCase();
   $('bT').textContent = m.title; $('bText').textContent = m.brief;
   const G = $('bGoals'); G.textContent = '';
-  if (MODE === 'land') {
-    const lv = [25, 20, 15][P.set.diff];
-    G.append(el('div', '', 'Утримати позицію: ' + m.waves.length + ' хвиль' + (m.paths.length > 1 ? ', дві дороги' : '')), el('div', '', 'Зброя: ' + m.towers.map(k => window.TOWERS[k].icon + ' ' + window.TOWERS[k].name).join(', ')), el('div', '', 'Життів позиції: ' + lv + ' · 3 зірки, якщо втрат не більше 10% · ' + diffName()));
-    $('bCtrl').innerHTML = touch ? 'Натисни на <b>жовте коло «+»</b> біля дороги — обери зброю. Натисни на споруду — <b>покращити</b> або продати. Тягни пальцем — рухати карту, двома пальцями — масштаб. <b>▶ Хвиля</b> — викликати раніше й отримати бонус.'
-      : '<b>Клік</b> на жовте коло «+» — будувати, на споруду — покращити/продати. <b>Тягни мишею</b> або <b>WASD</b> — рухати карту, <b>коліщатко</b> — масштаб. <b>Пробіл</b> — наступна хвиля раніше (+₴).';
-    return;
-  }
-  /* розвідзнімки цілей (рендери Blender) */
+
   { const U = $('bUnits'); if (U) { U.textContent = ''; const seen = new Set(), list = [];
     (m.targets || []).forEach(t => list.push(t.t)); if (m.convoy) list.push(...m.convoy.types); if (m.flyers) list.push('shahed');
     const N = { tank: 'Т-72Б3', bmp: 'БМП-2', btr: 'БТР-82А', tigr: '«Тигр»', truck: '«Урал»', mlrs: '«Град»', msta: '«Мста-С»', sam: '«Тор»', shahed: '«Шахед»', heli: 'Мі-8', loco: 'Тепловоз', wagon: 'Вагон', fuel: 'Цистерна' };
@@ -251,15 +272,6 @@ function fly(){
   if (touch) { try { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {}); } catch (e) {} }
   ['menu', 'missions', 'brief'].forEach(s => $(s).hidden = true);
   $('endM').hidden = true; $('pauseM').hidden = true; $('lost').hidden = true;
-  if (MODE === 'land') {
-    if (game && game.running) game.stop();
-    $('c').hidden = true; $('hud').hidden = true; $('ctl').hidden = true; $('kbdHint').hidden = true; $('lost').hidden = true;
-    if (!def) def = new Defense($('c2'), UI, sfx);
-    active = def; def.start(cur, { quality: P.set.quality, diff: P.set.diff });
-    Acc.beat && Acc.beat('Рубіж: ' + cur.title);
-    return;
-  }
-  if (def && def.running) def.stop();
   $('c').hidden = false;
   syncQuality();
   if (!game) game = new Game($('c'), UI, sfx);
@@ -270,15 +282,14 @@ function fly(){
   Acc.beat && Acc.beat('FPV: ' + cur.title);
 }
 function leaveGame(){
-  if (game) game.stop(); if (def) def.stop(); $('c').hidden = false;
+  if (game) game.stop(); $('c').hidden = false;
   $('hud').hidden = true; $('ctl').hidden = true; $('pauseBtn').hidden = true; $('kbdHint').hidden = true; $('lost').hidden = true; $('rotate').hidden = true;
   $('pauseM').hidden = true; $('endM').hidden = true;
   drawMissions(); show('missions'); musicOn(true);
   try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {}
 }
-Acc.where = () => active && active.running ? (active === def ? 'Рубіж: ' : 'FPV: ') + (cur ? cur.title : '') : 'Операція: меню';
+Acc.where = () => active && active.running ? 'FPV: ' + (cur ? cur.title : '') : 'Операція: меню';
 
-/* ---------- результат ---------- */
 function endScreen(res){
   const m = cur, lid = LID(m, P.set.diff);
   $('lost').hidden = true; $('hud').hidden = true; $('ctl').hidden = true; $('pauseBtn').hidden = true; $('kbdHint').hidden = true;
@@ -289,11 +300,6 @@ function endScreen(res){
   if (res.win && res.stars) setTimeout(() => sfx.ring(), 300);
   const st = $('eStats'); st.textContent = '';
   const add = (k, v) => { const d = el('div', '', k); d.appendChild(el('b', '', v)); st.appendChild(d); };
-  if (res.mode === 'rubizh') {
-    $('eR').textContent = res.win ? 'Рубіж утримано! Ріно пишається тобою!' : res.reason;
-    add('Життів лишилось', res.lives + ' / ' + res.livesMax); add('Хвиль відбито', res.waves + ' / ' + res.wavesTotal);
-    add('Знищено ворогів', res.kills + ''); add('Час', fmt(res.time)); add('Очки', res.score + '');
-  } else {
   add('Час', fmt(res.time)); add('Заряд батареї', res.battery + '%');
   if (m.mode === 'rings') add('Кілець', res.rings + ' / ' + m.rings.length);
   else if (m.mode === 'drop') { add('Скидів / влучань', res.used + ' / ' + res.hits); add('Знищено', res.destroyed + ''); }
@@ -303,8 +309,7 @@ function endScreen(res){
   { const e = document.getElementById('tasksOsd'); if (e) e.remove(); }
   add('Очки', res.score + '');
   if (m.hunt && res.points > (P.hunt[P.set.diff] || 0)) { P.hunt[P.set.diff] = res.points; }
-  }
-  // прогрес
+
   let rec = false, bb = 0;
   if (res.win) {
     const was = P.stars[lid] || 0;
@@ -312,16 +317,18 @@ function endScreen(res){
     if (!m.hunt && (!P.best[lid] || res.time < P.best[lid])) { rec = !!P.best[lid]; P.best[lid] = res.time; }
     bb = m.hunt ? Math.floor(res.points / 100) : 20 + Math.max(0, res.stars - was) * 40;
   }
+  let daily = 0;
+  if (m.daily && res.win && m.day === DAY() && !dailyState().done) { const s = dailyState().streak + 1; daily = DREW(s - 1); P.daily = { last: DAY(), streak: s }; bb += daily; }
   P.bb += bb; saveP(); Acc.save && Acc.save({ stars: P.stars, best: P.best, bb: P.bb, up: P.up, hunt: P.hunt });
-  const next = m.hunt ? null : LIST()[m.n];
+  const next = m.hunt || m.daily ? null : LIST()[m.n];
   $('eNext').hidden = !(res.win && next);
-  // рейтинг
+
   const R = $('eRank'); R.textContent = '';
   if (rec) R.appendChild(el('p', 'muted', '🔥 Особистий рекорд!'));
+  if (daily) R.appendChild(el('p', 'muted', '🎯 Завдання дня виконано! +' + daily + ' 🎖 · серія ' + P.daily.streak + ' дн. 🔥'));
   if (bb) R.appendChild(el('p', 'muted', '🎖 +' + bb + ' бойових балів (у кишені: ' + P.bb + ') — витрачай в Ангарі'));
   const wait = el('p', 'muted', res.win ? 'Надсилаю результат…' : ''); R.appendChild(wait);
-  const land = res.mode === 'rubizh';
-  Acc.result({ level: lid, win: res.win, time: m.hunt ? Math.max(1, 30000 - res.points) : Math.round(res.time), stars: res.stars, score: res.score, kind: land ? 'Рубіж' : 'FPV', diff: diffName().toLowerCase(), where: (res.win ? '✓ ' : '') + (land ? 'Рубіж: ' : 'FPV: ') + m.title, left: land ? res.lives + ' життів' : res.battery + '% заряду' })
+  Acc.result({ level: lid, win: res.win, time: m.hunt ? Math.max(1, 30000 - res.points) : Math.round(res.time), stars: res.stars, score: res.score, kind: 'FPV', diff: diffName().toLowerCase(), where: (res.win ? '✓ ' : '') + 'FPV: ' + m.title, left: res.battery + '% заряду' })
     .then(r => {
       if (!res.win) { wait.remove(); return; }
       wait.textContent = r && r.me ? '🏅 Ваше місце: ' + r.me.r + ' з ' + r.total + ' (найкращий ' + (m.hunt ? (30000 - r.me.t) + ' очок' : fmt(r.me.t)) + ')' : '';
@@ -335,7 +342,6 @@ function topList(list, hunt){
   return w;
 }
 
-/* ---------- рейтинг ---------- */
 function openRating(mid){
   $('rateM').hidden = false;
   const T = $('rTabs'); T.textContent = '';
@@ -377,7 +383,6 @@ function openRating(mid){
   load(mid || 'online');
 }
 
-/* ---------- позивний ---------- */
 function askNick(){
   $('nickM').hidden = false; $('nickIn').value = Acc.me.nick || ''; $('nickErr').textContent = '';
   $('nickCode').textContent = 'Ваш код гравця: ' + Acc.me.id;
@@ -394,7 +399,6 @@ $('nickOk').onclick = async () => {
 $('nickLater').onclick = () => { $('nickM').hidden = true; P.nickLater = Date.now(); saveP(); };
 $('nickIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('nickOk').click(); });
 
-/* ---------- налаштування ---------- */
 const GFX_UI = {
   preset: [['auto', 'Авто'], ['low', 'Низька'], ['med', 'Середня'], ['high', 'Висока'], ['ultra', 'Ультра']],
   shadows: [[0, 'Вимк.'], [1, 'Низькі'], [2, 'Високі'], [3, 'Ультра']],
@@ -432,7 +436,7 @@ $('gFpsM').onclick = () => { P.set.gfx.fpsMeter = !P.set.gfx.fpsMeter; saveP(); 
 function drawSet(){
   drawGfx();
   $('sKc').classList.toggle('on', P.set.killcam !== false);
-  $('sSens').value = P.set.sens; $('sInv').classList.toggle('on', P.set.invert); 
+  $('sSens').value = P.set.sens; $('sInv').classList.toggle('on', P.set.invert);
   $('sSnd').classList.toggle('on', P.set.sound); $('sMus').classList.toggle('on', P.set.music);
   $('sCode').textContent = 'Код гравця: ' + (Acc.me ? Acc.me.id : '—');
 }
@@ -443,7 +447,7 @@ $('sInv').onclick = () => { P.set.invert = !P.set.invert; saveP(); drawSet(); };
 $('sSnd').onclick = () => { P.set.sound = !P.set.sound; sfx.setOn(P.set.sound); musicOn(P.set.sound); saveP(); drawSet(); };
 $('sMus').onclick = () => { P.set.music = !P.set.music; musicOn(P.set.music); saveP(); drawSet(); };
 $('sClose').onclick = () => $('setM').hidden = true;
-/* ---------- геймпад / пульт RC / телефон ---------- */
+
 const RI = window.RinoInput;
 const AXN = { roll: 'Крен (правий стік ←→)', pitch: 'Тангаж (правий стік ↑↓)', thr: 'Газ (лівий стік ↑↓)', yaw: 'Рискання (лівий стік ←→)' };
 let calib = null;
@@ -481,7 +485,7 @@ function padLoop(){
   g.axes.forEach((v, i) => { const d = A.children[i], b = d.querySelector('b'); d.firstChild.textContent = 'вісь ' + i + (lab[i] ? ' · ' + lab[i] : '') + '  ' + v.toFixed(2); b.style.left = (v < 0 ? 50 + v * 50 : 50) + '%'; b.style.width = Math.abs(v) * 50 + '%'; d.classList.toggle('on', Math.abs(v) > 0.2); });
   if (calib) calibStep(g);
 }
-/* майстер калібрування пульта */
+
 const CSTEPS = [
   ['range', 'Крути обидва стіки по колу до упору, газ — повністю вниз і вгору. Кілька разів…', 6],
   ['rest', 'Відпусти стіки в центр, газ — повністю ВНИЗ. Тримай…', 1.5],
@@ -500,7 +504,7 @@ function calibStep(g){
     if (c.t >= dur) { c.i++; c.t = 0; }
     return;
   }
-  /* шукаємо вісь, що найбільше відхилилася від спокою */
+
   let best = -1, bd = 0; g.axes.forEach((v, i) => { if (c.used.has(i)) return; const d = v - (c.rest[i] || 0); if (Math.abs(d) > Math.abs(bd)) { bd = d; best = i; } });
   box.textContent = (c.i + 1) + '/6 · ' + txt + (best >= 0 && Math.abs(bd) > 0.45 ? ' ✓ вісь ' + best : '');
   if (best >= 0 && Math.abs(bd) > 0.45) c.hold += dt; else c.hold = 0;
@@ -524,9 +528,8 @@ if (RI) {
   addEventListener('gamepaddisconnected', () => toast('🎮 Пристрій відключено'));
 }
 
-/* ---------- кнопки ---------- */
 $('modeHunt').onclick = () => { MODE = 'sky'; brief(window.makeHunt(Date.now() & 0xffffff)); };
-/* ---------- ангар ---------- */
+
 const UPS = [
   ['bat', '🔋', 'Батарея', 'Довше летиш: −12% витрати заряду за рівень'],
   ['eng', '🚀', 'Двигуни', '+7% швидкості за рівень'],
@@ -570,13 +573,12 @@ $('eNext').onclick = () => { const n = LIST()[cur.n]; leaveGame(); brief(n); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && active && active.running && !active.over) UI.pause(); if (document.hidden) music.pause(); });
 addEventListener('rino-blocked', () => { if (active && active.running) { active.pause(true); sfx.motorStop(); } music.pause(); });
 
-/* ---------- старт ---------- */
 (async () => {
   drawMenu();
   await Acc.init();
   drawMenu();
   addEventListener('rino-account', drawMenu);
-  // прогрес із сервера (якщо на пристрої менше)
+
   setTimeout(async () => {
     const r = await Acc.load();
     if (r && r.bb > P.bb) { P.bb = r.bb; saveP(); }
@@ -587,6 +589,6 @@ addEventListener('rino-blocked', () => { if (active && active.running) { active.
   const on = () => Acc.board().then(d => { $('onlineChip').hidden = false; $('onlineN').textContent = d.online.length; }).catch(() => {});
   on(); setInterval(() => { if (!$('menu').hidden) on(); }, 60e3);
 })();
-window.__ui = { UI, brief, fly, MISSIONS: SKY, LAND, P, setMode: m => MODE = m };
+window.__ui = { UI, brief, fly, MISSIONS: SKY, P, setMode: m => MODE = m };
 
 })();

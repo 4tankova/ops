@@ -1,11 +1,8 @@
-/* Детальні моделі ворожої техніки. Кожна модель будується один раз (прототип), деталі об'єднуються
-   по матеріалах (мало викликів малювання), а для кожної машини копіюються лише матеріали. */
 (function(){
 'use strict';
 const THREE = window.THREE, V3 = THREE.Vector3;
 const R = (() => { let a = 99; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; })();
 
-/* ---------- текстури ---------- */
 function ctex(size, draw, color){
   const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d'); draw(g, size);
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (color !== false) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
@@ -20,7 +17,7 @@ function tex(){
   });
   TX.tire = ctex(128, (g, s) => { g.fillStyle = '#1d1d1c'; g.fillRect(0, 0, s, s); for (let x = 0; x < s; x += 12) { g.fillStyle = '#2f2e2c'; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 8, s / 2); g.lineTo(x, s); g.lineTo(x + 5, s); g.lineTo(x + 13, s / 2); g.lineTo(x + 5, 0); g.fill(); } });
   TX.grille = ctex(64, (g, s) => { g.fillStyle = '#20211d'; g.fillRect(0, 0, s, s); for (let y = 2; y < s; y += 6) { g.fillStyle = '#4b4d44'; g.fillRect(0, y, s, 2); } });
-  /* мапа нерівностей: панелі, зварні шви, вм'ятини */
+
   TX.normal = (() => {
     const s = 256, c = document.createElement('canvas'); c.width = c.height = s; const g = c.getContext('2d');
     g.fillStyle = '#808080'; g.fillRect(0, 0, s, s);
@@ -32,24 +29,24 @@ function tex(){
     g.putImageData(out, 0, 0);
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
   })();
-  /* --- реалістичні текстури: шум, камуфляж, фарба, згоріле --- */
+
   const vh = (x, y, k) => { let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(k | 0, 1442695041); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
   const vn = (x, y, k, P) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = q => ((q % P) + P) % P;
     const a = vh(w(xi), w(yi), k), b = vh(w(xi + 1), w(yi), k), c = vh(w(xi), w(yi + 1), k), d = vh(w(xi + 1), w(yi + 1), k); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
-  /* безшовний fbm: період P клітинок на базовій частоті */
+
   const fbm = (x, y, k, P, oct) => { let t = 0, amp = 0.5, n = 0, f = 1; for (let i = 0; i < (oct || 4); i++) { t += amp * vn(x * f, y * f, k + i * 31, P * f); n += amp; f *= 2; amp *= 0.5; } return t / n; };
   const sm = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
   const pix = (size, fn) => { const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d'), im = g.createImageData(size, size), d = im.data;
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const o = fn(x / size, y / size, x, y), i = (y * size + x) * 4; d[i] = o[0]; d[i + 1] = o[1]; d[i + 2] = o[2]; d[i + 3] = o[3] == null ? 255 : o[3]; }
     g.putImageData(im, 0, 0); return { c, g }; };
   const fin = (c, color) => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (color !== false) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
-  /* потертості, патьоки дощу, сколи до ґрунтовки */
+
   const wear = (g, s, k) => {
     for (let i = 0; i < 70 * k; i++) { const x = R() * s, y = R() * s, l = 10 + R() * 60; const gr = g.createLinearGradient(x, y, x, y + l); gr.addColorStop(0, 'rgba(25,22,15,0.16)'); gr.addColorStop(1, 'rgba(25,22,15,0)'); g.fillStyle = gr; g.fillRect(x, y, 1 + R() * 2, l); }
     for (let i = 0; i < 90 * k; i++) { g.fillStyle = R() < 0.6 ? `rgba(140,132,112,${0.12 + R() * 0.2})` : `rgba(38,34,26,${0.15 + R() * 0.2})`; const r = 0.5 + R() * 1.2; g.beginPath(); g.ellipse(R() * s, R() * s, r * (1 + R()), r, R() * 3, 0, 7); g.fill(); }
     for (let i = 0; i < 30 * k; i++) { g.fillStyle = `rgba(105,62,32,${0.15 + R() * 0.2})`; g.beginPath(); g.arc(R() * s, R() * s, 1 + R() * 3, 0, 7); g.fill(); }
   };
-  /* трикольоровий камуфляж: зелений / пісок / темно-коричневий */
+
   { const s = 512, P = 5;
     const { c, g } = pix(s, (u, v) => {
       const n1 = fbm(u * P, v * P, 11, P, 4), n2 = fbm(u * P + 7.3, v * P + 2.1, 23, P, 4), gr = fbm(u * 64, v * 64, 5, 64, 2);
@@ -61,11 +58,11 @@ function tex(){
       return col.map(q => Math.min(255, q * k));
     });
     wear(g, s, 2); TX.camo = fin(c); }
-  /* однотонна фарба з брудом і сколами (множиться на колір матеріалу) */
+
   { const s = 256, P = 4;
     const { c, g } = pix(s, (u, v) => { const n = fbm(u * P, v * P, 41, P, 5), k = 170 + n * 60 + (R() - 0.5) * 8; return [k, k, k * 0.96]; });
     wear(g, s, 0.6); TX.paint = fin(c); }
-  /* згоріла техніка: іржа, кіптява, попіл */
+
   { const s = 512, P = 6;
     const { c } = pix(s, (u, v) => {
       const n = fbm(u * P, v * P, 71, P, 5), m = fbm(u * P * 2 + 3, v * P * 2, 83, P * 2, 3), gr = (R() - 0.5) * 14;
@@ -76,21 +73,20 @@ function tex(){
       return col.map(q => Math.max(0, Math.min(255, q + gr)));
     });
     TX.burnt = fin(c); }
-  /* жар, що тліє (emissiveMap) */
+
   { const s = 256, P = 6;
     const { c } = pix(s, (u, v) => { const n = fbm(u * P, v * P, 97, P, 4), h = sm(0.68, 0.82, n); return [255 * h, 110 * h * h, 25 * h * h * h]; });
     TX.embers = fin(c); }
-  /* сітка «мангала» (прозорість через alphaTest) */
+
   { const s = 128, c = document.createElement('canvas'); c.width = c.height = s; const g = c.getContext('2d');
     g.strokeStyle = '#fff'; g.lineWidth = 3; for (let i = 0; i <= s; i += 32) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, s); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(s, i); g.stroke(); }
     g.lineWidth = 1.2; for (let i = 16; i < s; i += 32) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, s); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(s, i); g.stroke(); }
     TX.cage = fin(c); }
-  /* колода */
+
   { const s = 128; const { c } = pix(s, (u, v) => { const n = fbm(u * 2, v * 16, 131, 16, 3), k = 0.75 + n * 0.5; return [104 * k, 78 * k, 52 * k]; }); TX.wood = fin(c); }
   return TX;
 }
 
-/* ---------- матеріали (набір на одну машину) ---------- */
 function mats(){
   const T = tex();
   const std = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.78, metalness: 0.22, vertexColors: true }, o));
@@ -122,7 +118,6 @@ function mats(){
   return M;
 }
 
-/* ---------- примітиви ---------- */
 function uvScale(g, su, sv){ const uv = g.attributes.uv; if (uv) for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv); return g; }
 function B(p, w, h, d, m, x, y, z, rx, ry, rz){ const o = new THREE.Mesh(uvScale(new THREE.BoxGeometry(w, h, d), Math.max(w, d) / 3, h / 3 + 0.2), m); o.position.set(x || 0, y || 0, z || 0); o.rotation.set(rx || 0, ry || 0, rz || 0); p.add(o); return o; }
 function C(p, rt, rb, h, m, seg, x, y, z, axis, rot){ const o = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg || 10), m); o.position.set(x || 0, y || 0, z || 0); if (axis === 'x') o.rotation.z = Math.PI / 2; if (axis === 'z') o.rotation.x = Math.PI / 2; if (rot) o.rotation.y = rot; p.add(o); return o; }
@@ -131,24 +126,24 @@ function E(p, pts, depth, m, x, y, z){
   const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 1 }); g.translate(0, 0, -depth / 2); uvScale(g, 0.3, 0.3);
   const o = new THREE.Mesh(g, m); o.position.set(x || 0, y || 0, z || 0); p.add(o); return o;
 }
-function lathe(p, prof, m, seg, sx, sz, x, y, z){ if (prof[0][1] > prof[prof.length - 1][1]) prof = prof.slice().reverse(); /* профіль знизу вгору — інакше поверхня вивернута */ const g = new THREE.LatheGeometry(prof.map(q => new THREE.Vector2(q[0], q[1])), seg || 20); const o = new THREE.Mesh(g, m); o.scale.set(sx || 1, 1, sz || 1); o.position.set(x || 0, y || 0, z || 0); p.add(o); return o; }
+function lathe(p, prof, m, seg, sx, sz, x, y, z){ if (prof[0][1] > prof[prof.length - 1][1]) prof = prof.slice().reverse();   const g = new THREE.LatheGeometry(prof.map(q => new THREE.Vector2(q[0], q[1])), seg || 20); const o = new THREE.Mesh(g, m); o.scale.set(sx || 1, 1, sz || 1); o.position.set(x || 0, y || 0, z || 0); p.add(o); return o; }
 function Z(p, M, x, y, z, s, side){ const o = new THREE.Mesh(new THREE.PlaneGeometry(s, s), M.white); o.position.set(x, y, z); o.rotation.y = side > 0 ? 0 : Math.PI; p.add(o); }
-/* протидроновий «мангал»: стійки + сітка зверху (+ козирок спереду) */
+
 function cage(p, M, x, y, z, w, d, h, visor){
   for (const [dx, dz] of [[w / 2 - 0.1, d / 2 - 0.1], [w / 2 - 0.1, -d / 2 + 0.1], [-w / 2 + 0.1, d / 2 - 0.1], [-w / 2 + 0.1, -d / 2 + 0.1]]) C(p, 0.03, 0.03, h, M.dark, 6, x + dx, y + h / 2, z + dz);
   const roof = new THREE.Mesh(new THREE.PlaneGeometry(w, d), M.cage); roof.rotation.x = -Math.PI / 2; roof.position.set(x, y + h, z); p.add(roof); uvScale(roof.geometry, w * 1.2, d * 1.2);
   for (const s of [-1, 1]) { B(p, w, 0.04, 0.04, M.dark, x, y + h, z + s * d / 2); B(p, 0.04, 0.04, d, M.dark, x + s * w / 2, y + h, z); }
   if (visor) { const v = new THREE.Mesh(new THREE.PlaneGeometry(d, h * 0.8), M.cage); v.position.set(x + w / 2 + h * 0.2, y + h * 0.62, z); v.rotation.set(0, Math.PI / 2, 0); v.rotateOnWorldAxis(new V3(0, 0, 1), -0.5); p.add(v); uvScale(v.geometry, d * 1.2, h); }
 }
-/* ящики, колоди, скатки брезенту — «обвіс» польової техніки */
+
 function crate(p, M, x, y, z, w, h, d, ry){ const o = B(p, w, h, d, M.olive, x, y + h / 2, z, 0, ry || 0, 0); B(p, w + 0.02, 0.04, d + 0.02, M.dark, x, y + h * 0.75, z, 0, ry || 0, 0); return o; }
 function roll(p, M, x, y, z, len, r, axis){ C(p, r, r, len, M.tarp, 10, x, y, z, axis || 'z'); for (const k of [-0.3, 0.3]) { const q = C(p, r + 0.015, r + 0.015, 0.05, M.dark, 10, x, y, z, axis || 'z'); if ((axis || 'z') === 'z') q.position.z += k * len; else q.position.x += k * len; } }
-/* колесо з диском */
+
 function wheel(p, M, r, w, x, y, z, tyre){
   const t = C(p, r, r, w, tyre ? M.tire : M.rubber, 18, x, y, z, 'z'); uvScale(t.geometry, 3, 1);
   C(p, r * 0.62, r * 0.62, w + 0.04, M.dark, 12, x, y, z, 'z'); C(p, r * 0.22, r * 0.22, w + 0.1, M.metal, 8, x, y, z, 'z');
 }
-/* гусениця з окремих траків, що огинають ведуче колесо, лінивець і катки */
+
 function tracks(p, M, len, zc, tw, nW, rW, y0, opts){
   opts = opts || {};
   const x0 = -len / 2, x1 = len / 2, top = opts.top || 1.05, r = rW;
@@ -182,7 +177,6 @@ function tracks(p, M, len, zc, tw, nW, rW, y0, opts){
   }
 }
 
-/* ---------- об'єднання деталей за матеріалом ---------- */
 function merge(root, yOff){
   yOff = yOff || 0;
   root.updateMatrixWorld(true);
@@ -200,7 +194,7 @@ function merge(root, yOff){
     let n = 0; list.forEach(g => n += g.attributes.position.count);
     const P = new Float32Array(n * 3), N = new Float32Array(n * 3), U = new Float32Array(n * 2); let k = 0;
     list.forEach(g => { P.set(g.attributes.position.array, k * 3); N.set(g.attributes.normal.array, k * 3); U.set(g.attributes.uv.array, k * 2); k += g.attributes.position.count; });
-    /* бруд знизу, пил зверху, затінення біля землі — у кольорах вершин */
+
     const Cc = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
       const y = P[i * 3 + 1] + yOff, ny = N[i * 3 + 1], px = P[i * 3], pz = P[i * 3 + 2];
@@ -217,45 +211,43 @@ function merge(root, yOff){
   return out;
 }
 
-/* ================= МОДЕЛІ ================= */
 const BUILD = {};
 
-/* Т-72Б3 */
 BUILD.tank = M => {
   const H = new THREE.Group(), T = new THREE.Group(); T.position.set(-0.25, 1.78, 0);
   E(H, [[-3.45, 0.55], [2.8, 0.55], [3.55, 1.02], [2.15, 1.78], [-3.3, 1.78], [-3.5, 1.45]], 2.2, M.camo);
   for (const s of [-1, 1]) {
-    B(H, 6.9, 0.06, 0.72, M.olive, 0.05, 1.15, s * 1.46); // надгусеничні полиці
-    for (let i = 0; i < 8; i++) { const x = -3.05 + i * 0.87; B(H, 0.84, 0.5, 0.04, M.rubber, x, 0.9, s * 1.84, (i % 3 - 1) * 0.03 * s); if (x > 1.2) B(H, 0.78, 0.42, 0.1, M.era, x, 0.92, s * 1.9); } // гумові екрани + ДЗ
-    for (let i = 0; i < 4; i++) B(H, 0.95, 0.5, 0.25, M.olive, -2.4 + i * 1.05, 1.42, s * 1.55); // ящики ЗІП
+    B(H, 6.9, 0.06, 0.72, M.olive, 0.05, 1.15, s * 1.46);
+    for (let i = 0; i < 8; i++) { const x = -3.05 + i * 0.87; B(H, 0.84, 0.5, 0.04, M.rubber, x, 0.9, s * 1.84, (i % 3 - 1) * 0.03 * s); if (x > 1.2) B(H, 0.78, 0.42, 0.1, M.era, x, 0.92, s * 1.9); }
+    for (let i = 0; i < 4; i++) B(H, 0.95, 0.5, 0.25, M.olive, -2.4 + i * 1.05, 1.42, s * 1.55);
     C(H, 0.07, 0.07, 0.1, M.light, 10, 3.2, 1.55, s * 1.05, 'x');
     Z(H, M, -0.2, 1.4, s * 1.122, 0.9, s);
   }
   tracks(H, M, 6.7, 1.42, 0.58, 6, 0.38, 0.0, { top: 1.08 });
-  // динамічний захист на лобі
+
   const ang = Math.atan2(1.78 - 1.02, 2.15 - 3.55);
   for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) { const t = 0.15 + j * 0.3, x = 3.55 + (2.15 - 3.55) * t, y = 1.02 + (1.78 - 1.02) * t; B(H, 0.32, 0.1, 0.4, M.era, x, y + 0.05, -0.9 + i * 0.45, 0, 0, ang - Math.PI); }
-  C(H, 0.3, 0.3, 0.95, M.rust, 14, -3.6, 1.45, 0.55, 'z'); C(H, 0.3, 0.3, 0.95, M.rust, 14, -3.6, 1.45, -0.55, 'z'); // бочки
+  C(H, 0.3, 0.3, 0.95, M.rust, 14, -3.6, 1.45, 0.55, 'z'); C(H, 0.3, 0.3, 0.95, M.rust, 14, -3.6, 1.45, -0.55, 'z');
   B(H, 1.6, 0.06, 1.8, M.grille, -2.4, 1.8, 0);
-  C(H, 0.14, 0.14, 3.1, M.wood, 10, -3.55, 1.9, 0, 'z'); for (const z of [-1.2, 1.2]) B(H, 0.05, 0.32, 0.05, M.dark, -3.55, 1.85, z); // колода самовитягування
-  B(H, 1.4, 0.06, 0.06, M.dark, 1.6, 1.82, 0.9); // буксирний трос
-  // башта
+  C(H, 0.14, 0.14, 3.1, M.wood, 10, -3.55, 1.9, 0, 'z'); for (const z of [-1.2, 1.2]) B(H, 0.05, 0.32, 0.05, M.dark, -3.55, 1.85, z);
+  B(H, 1.4, 0.06, 0.06, M.dark, 1.6, 1.82, 0.9);
+
   lathe(T, [[0, 0.88], [0.85, 0.86], [1.35, 0.68], [1.58, 0.35], [1.62, 0.05], [1.5, 0]], M.camo, 22, 1.25, 1.0);
   for (const s of [-1, 1]) { const k = B(T, 1.1, 0.6, 0.95, M.era, 1.35, 0.45, s * 0.72, 0, s * 0.45, 0); k.rotation.z = -0.25; for (let i = 0; i < 4; i++) C(T, 0.06, 0.06, 0.32, M.dark, 6, 0.2 + i * 0.12, 0.62, s * 1.45, 'x', 0).rotation.y = s * 0.5; }
-  B(T, 0.75, 0.5, 1.9, M.olive, -1.85, 0.45, 0); // кошик ззаду
-  C(T, 0.1, 0.1, 1.7, M.metal, 8, -1.55, 0.95, 0, 'z'); // ОПВТ
+  B(T, 0.75, 0.5, 1.9, M.olive, -1.85, 0.45, 0);
+  C(T, 0.1, 0.1, 1.7, M.metal, 8, -1.55, 0.95, 0, 'z');
   C(T, 0.36, 0.38, 0.28, M.olive, 14, -0.15, 0.98, 0.55); C(T, 0.3, 0.3, 0.06, M.dark, 12, -0.15, 1.14, 0.55);
   B(T, 0.4, 0.35, 0.3, M.dark, 0.35, 1.02, -0.5); B(T, 0.06, 0.2, 0.24, M.glass, 0.56, 1.06, -0.5);
   const mg = C(T, 0.03, 0.03, 1.1, M.dark, 6, 0.45, 1.25, 0.55, 'x'); B(T, 0.3, 0.15, 0.12, M.dark, 0.0, 1.22, 0.55);
   C(T, 0.012, 0.015, 3, M.dark, 4, -1.0, 2.3, -0.7);
-  // «мангал» — протидроновий козирок над баштою
+
   for (const [x, z] of [[1.0, 1.15], [1.0, -1.15], [-1.5, 1.15], [-1.5, -1.15]]) C(T, 0.035, 0.035, 1.05, M.dark, 6, x, 1.25, z);
   const roof = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.0), M.cage); roof.rotation.x = -Math.PI / 2; roof.position.set(-0.25, 1.78, 0); T.add(roof); uvScale(roof.geometry, 4, 3.5);
   for (const z of [-1.5, 1.5]) B(T, 3.4, 0.05, 0.05, M.dark, -0.25, 1.78, z);
   for (const x of [-1.95, 1.45]) B(T, 0.05, 0.05, 3.0, M.dark, x, 1.78, 0);
   const visor = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 0.9), M.cage); visor.position.set(1.75, 1.45, 0); visor.rotation.set(0, Math.PI / 2, 0); visor.rotateOnWorldAxis(new V3(0, 0, 1), -0.6); T.add(visor); uvScale(visor.geometry, 3.5, 1);
   for (const s of [-1, 1]) { const sd = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.7), M.cage); sd.position.set(-0.3, 1.45, s * 1.5); sd.rotation.x = s * 0.25; T.add(sd); uvScale(sd.geometry, 3, 0.9); }
-  // гармата
+
   B(T, 0.55, 0.55, 0.75, M.olive, 1.75, 0.45, 0);
   C(T, 0.1, 0.12, 5.8, M.dark, 12, 4.75, 0.48, 0, 'x');
   for (const x of [2.7, 3.7, 5.6]) C(T, 0.15, 0.15, 0.85, M.olive, 12, x, 0.48, 0, 'x');
@@ -263,40 +255,38 @@ BUILD.tank = M => {
   return { H, T };
 };
 
-/* БМП-2 */
 BUILD.bmp = M => {
   const H = new THREE.Group(), T = new THREE.Group(); T.position.set(0.25, 1.85, 0);
   E(H, [[-3.3, 0.48], [1.9, 0.48], [3.35, 0.95], [1.4, 1.88], [-3.25, 1.88], [-3.4, 1.2]], 2.85, M.camo);
-  for (let i = 0; i < 6; i++) B(H, 0.08, 0.04, 2.6, M.olive, 2.0 + i * 0.22, 1.55 - i * 0.1, 0, 0, 0, 0.45); // ребра лоба
+  for (let i = 0; i < 6; i++) B(H, 0.08, 0.04, 2.6, M.olive, 2.0 + i * 0.22, 1.55 - i * 0.1, 0, 0, 0, 0.45);
   for (const s of [-1, 1]) { B(H, 6.4, 0.05, 0.5, M.olive, -0.1, 1.12, s * 1.43); Z(H, M, -0.8, 1.3, s * 1.45, 0.85, s); for (let i = 0; i < 3; i++) C(H, 0.08, 0.08, 0.08, M.dark, 8, -1.8 + i * 0.9, 1.45, s * 1.45, 'z'); }
   tracks(H, M, 6.5, 1.32, 0.5, 6, 0.36, 0.0, { top: 1.08, rollers: true });
-  for (let i = 0; i < 4; i++) B(H, 0.6, 0.08, 0.6, M.olive, -2.6 + i * 0.75, 1.93, i % 2 ? 0.5 : -0.5); // люки десанту
-  for (const s of [-1, 1]) B(H, 0.08, 0.95, 0.9, M.olive, -3.32, 1.2, s * 0.6); // кормові двері
+  for (let i = 0; i < 4; i++) B(H, 0.6, 0.08, 0.6, M.olive, -2.6 + i * 0.75, 1.93, i % 2 ? 0.5 : -0.5);
+  for (const s of [-1, 1]) B(H, 0.08, 0.95, 0.9, M.olive, -3.32, 1.2, s * 0.6);
   C(H, 0.07, 0.07, 0.1, M.light, 10, 2.9, 1.3, 0.9, 'x');
   lathe(T, [[0, 0.58], [0.55, 0.56], [0.92, 0.38], [1.0, 0.05], [0.95, 0]], M.camo, 18, 1.1, 1.0);
   C(T, 0.05, 0.055, 2.9, M.dark, 8, 2.15, 0.35, 0.12, 'x'); C(T, 0.08, 0.08, 0.3, M.dark, 8, 3.5, 0.35, 0.12, 'x'); C(T, 0.11, 0.11, 0.45, M.olive, 10, 0.95, 0.35, 0.12, 'x');
-  C(T, 0.1, 0.1, 1.2, M.olive, 10, 0.3, 0.95, -0.35, 'x'); B(T, 0.25, 0.25, 0.15, M.dark, 0.1, 0.72, -0.35); // ПТРК «Конкурс»
+  C(T, 0.1, 0.1, 1.2, M.olive, 10, 0.3, 0.95, -0.35, 'x'); B(T, 0.25, 0.25, 0.15, M.dark, 0.1, 0.72, -0.35);
   C(T, 0.012, 0.015, 2.6, M.dark, 4, -0.7, 1.8, 0.55);
   cage(T, M, -0.1, 0.55, 0, 2.6, 2.4, 0.95, true);
-  for (const s of [-1, 1]) { for (let i = 0; i < 6; i++) B(H, 1.02, 0.42, 0.035, M.rubber, -2.7 + i * 1.07, 0.88, s * 1.67, (i % 2 ? 0.03 : -0.03) * s); } // гумові фартухи
-  B(H, 0.06, 0.55, 2.7, M.olive, 3.2, 1.05, 0, 0, 0, -0.55); // хвилевідбивний щит
+  for (const s of [-1, 1]) { for (let i = 0; i < 6; i++) B(H, 1.02, 0.42, 0.035, M.rubber, -2.7 + i * 1.07, 0.88, s * 1.67, (i % 2 ? 0.03 : -0.03) * s); }
+  B(H, 0.06, 0.55, 2.7, M.olive, 3.2, 1.05, 0, 0, 0, -0.55);
   roll(H, M, -2.95, 2.05, 0, 2.2, 0.17); crate(H, M, -1.9, 1.88, 0.85, 0.8, 0.35, 0.5); crate(H, M, -1.0, 1.88, -0.9, 0.7, 0.3, 0.45, 0.2);
   C(H, 0.11, 0.11, 2.3, M.wood, 10, -3.35, 1.75, 0, 'z');
   return { H, T };
 };
 
-/* БТР-82А */
 BUILD.btr = M => {
   const H = new THREE.Group(), T = new THREE.Group(); T.position.set(0.9, 2.12, 0);
   E(H, [[-3.75, 0.85], [3.0, 0.85], [3.8, 1.35], [2.7, 2.1], [-3.5, 2.1], [-3.85, 1.45]], 2.55, M.camo);
   for (const s of [-1, 1]) {
     const sk = B(H, 7.2, 0.6, 0.1, M.camo, -0.3, 1.55, s * 1.36, s * 0.25); sk.rotation.x = s * 0.25;
     for (const x of [-2.55, -1.3, 0.75, 2.0]) { wheel(H, M, 0.56, 0.42, x, 0.56, s * 1.28, true); B(H, 1.25, 0.08, 0.5, M.dark, x, 1.18, s * 1.3); }
-    B(H, 0.75, 0.6, 0.06, M.olive, -0.3, 1.35, s * 1.42); // бічні двері
+    B(H, 0.75, 0.6, 0.06, M.olive, -0.3, 1.35, s * 1.42);
     Z(H, M, 1.4, 1.65, s * 1.42, 0.8, s);
     C(H, 0.08, 0.08, 0.1, M.light, 10, 3.35, 1.7, s * 0.9, 'x');
   }
-  B(H, 0.08, 0.5, 2.2, M.olive, 3.75, 1.15, 0, 0, 0, -0.4); // хвилевідбивний щит
+  B(H, 0.08, 0.5, 2.2, M.olive, 3.75, 1.15, 0, 0, 0, -0.4);
   for (let i = 0; i < 3; i++) B(H, 0.5, 0.06, 0.5, M.olive, -2.5 + i * 1.1, 2.14, i % 2 ? 0.55 : -0.55);
   B(H, 1.2, 0.06, 1.6, M.grille, -2.9, 2.12, 0);
   lathe(T, [[0, 0.55], [0.5, 0.52], [0.78, 0.32], [0.82, 0.04], [0.75, 0]], M.camo, 16, 1.15, 1.0);
@@ -304,55 +294,53 @@ BUILD.btr = M => {
   B(T, 0.35, 0.3, 0.3, M.dark, -0.1, 0.7, -0.35); B(T, 0.04, 0.2, 0.2, M.glass, 0.08, 0.72, -0.35);
   C(T, 0.012, 0.015, 2.4, M.dark, 4, -0.6, 1.6, -0.5);
   cage(T, M, 0, 0.5, 0, 2.2, 2.2, 0.9, true);
-  for (let i = 0; i < 5; i++) { const x = -3.2 + i * 1.4; B(H, 0.05, 0.05, 2.4, M.dark, x, 2.35, 0); } // поручні
+  for (let i = 0; i < 5; i++) { const x = -3.2 + i * 1.4; B(H, 0.05, 0.05, 2.4, M.dark, x, 2.35, 0); }
   crate(H, M, -3.0, 2.12, 0.6, 0.8, 0.35, 0.5); crate(H, M, -3.0, 2.12, -0.6, 0.8, 0.35, 0.5); roll(H, M, -1.9, 2.3, 0, 2.0, 0.16);
-  for (const s of [-1, 1]) { B(H, 6.5, 0.05, 0.05, M.dark, -0.4, 1.95, s * 1.45); for (const x of [-2.55, -1.3, 0.75, 2.0]) C(H, 0.2, 0.2, 0.08, M.metal, 8, x, 0.56, s * 1.5, 'z'); } // буксирний трос, маточини
+  for (const s of [-1, 1]) { B(H, 6.5, 0.05, 0.05, M.dark, -0.4, 1.95, s * 1.45); for (const x of [-2.55, -1.3, 0.75, 2.0]) C(H, 0.2, 0.2, 0.08, M.metal, 8, x, 0.56, s * 1.5, 'z'); }
   return { H, T };
 };
 
-/* «Тигр» */
 BUILD.tigr = M => {
   const H = new THREE.Group();
   E(H, [[-2.85, 0.75], [2.55, 0.75], [2.85, 1.15], [2.75, 1.45], [1.1, 1.6], [0.55, 2.35], [-2.6, 2.4], [-2.85, 1.45]], 2.2, M.camo);
   for (const s of [-1, 1]) {
     for (const x of [-1.75, 1.85]) { wheel(H, M, 0.58, 0.42, x, 0.58, s * 1.0, true); const f = B(H, 1.35, 0.12, 0.5, M.olive, x, 1.32, s * 1.02); }
     B(H, 1.0, 0.45, 0.05, M.glass, -0.35, 1.95, s * 1.115); B(H, 0.9, 0.45, 0.05, M.glass, -1.65, 1.95, s * 1.115);
-    B(H, 0.04, 0.5, 0.12, M.dark, 0.85, 1.85, s * 1.25); B(H, 0.06, 0.18, 0.12, M.glass, 0.86, 2.05, s * 1.27); // дзеркала
+    B(H, 0.04, 0.5, 0.12, M.dark, 0.85, 1.85, s * 1.25); B(H, 0.06, 0.18, 0.12, M.glass, 0.86, 2.05, s * 1.27);
     Z(H, M, -1.0, 1.25, s * 1.12, 0.7, s);
   }
   const ws = B(H, 0.06, 0.62, 1.9, M.glass, 0.82, 1.95, 0, 0, 0, -0.6);
   B(H, 0.08, 0.45, 1.6, M.grille, 2.84, 1.0, 0); for (const s of [-1, 1]) C(H, 0.09, 0.09, 0.08, M.light, 12, 2.8, 1.35, s * 0.85, 'x');
-  B(H, 0.3, 0.12, 2.3, M.dark, 2.95, 0.75, 0); // бампер
+  B(H, 0.3, 0.12, 2.3, M.dark, 2.95, 0.75, 0);
   C(H, 0.55, 0.55, 0.3, M.tire, 16, -2.95, 1.55, 0, 'x');
   C(H, 0.35, 0.35, 0.25, M.olive, 12, -0.9, 2.5, 0); C(H, 0.025, 0.025, 1.0, M.dark, 6, -0.4, 2.75, 0, 'x');
   cage(H, M, -1.0, 2.4, 0, 3.4, 2.4, 0.85, true);
-  for (const s of [-1, 1]) { C(H, 0.012, 0.015, 2.2, M.dark, 4, -2.4, 3.4, s * 0.8); B(H, 0.6, 0.35, 0.05, M.rubber, -2.0, 0.45, s * 1.0); B(H, 0.6, 0.35, 0.05, M.rubber, 1.4, 0.45, s * 1.0); } // антени, бризковики
-  B(H, 0.05, 0.6, 1.8, M.dark, 3.05, 1.3, 0, 0, 0, 0.15); // кенгурятник
+  for (const s of [-1, 1]) { C(H, 0.012, 0.015, 2.2, M.dark, 4, -2.4, 3.4, s * 0.8); B(H, 0.6, 0.35, 0.05, M.rubber, -2.0, 0.45, s * 1.0); B(H, 0.6, 0.35, 0.05, M.rubber, 1.4, 0.45, s * 1.0); }
+  B(H, 0.05, 0.6, 1.8, M.dark, 3.05, 1.3, 0, 0, 0, 0.15);
   for (const s of [-1, 1]) B(H, 0.05, 0.7, 0.05, M.dark, 3.0, 1.25, s * 0.95, 0, 0, 0.15);
   return { H };
 };
 
-/* «Урал-4320» — кабіна й шасі (спільне для вантажівки й «Граду») */
 function ural(H, M, longBed){
   B(H, 7.2, 0.25, 0.9, M.dark, -0.2, 1.05, 0);
   for (const s of [-1, 1]) { for (const x of [3.1, -1.3, -2.65]) wheel(H, M, 0.62, 0.45, x, 0.62, s * 1.0, true); }
-  // капот і кабіна
+
   E(H, [[2.6, 1.15], [4.15, 1.15], [4.2, 1.95], [2.6, 2.05]], 1.55, M.camo);
   E(H, [[1.3, 1.15], [2.65, 1.15], [2.7, 2.05], [2.55, 2.95], [1.3, 3.0]], 2.4, M.camo);
   B(H, 0.06, 0.65, 1.4, M.grille, 4.2, 1.55, 0); B(H, 0.25, 0.2, 2.5, M.dark, 4.3, 1.05, 0);
   for (const s of [-1, 1]) {
-    B(H, 1.4, 0.08, 0.55, M.olive, 3.1, 1.32, s * 1.02); B(H, 0.08, 0.35, 0.55, M.olive, 3.78, 1.15, s * 1.02, 0, 0, 0.5); B(H, 0.08, 0.3, 0.55, M.olive, 2.42, 1.18, s * 1.02, 0, 0, -0.4); // крила
+    B(H, 1.4, 0.08, 0.55, M.olive, 3.1, 1.32, s * 1.02); B(H, 0.08, 0.35, 0.55, M.olive, 3.78, 1.15, s * 1.02, 0, 0, 0.5); B(H, 0.08, 0.3, 0.55, M.olive, 2.42, 1.18, s * 1.02, 0, 0, -0.4);
     B(H, 0.05, 0.6, 0.95, M.glass, 2.62, 2.5, s * 0.58, 0, 0, -0.18);
     B(H, 0.9, 0.5, 0.05, M.glass, 2.05, 2.5, s * 1.21);
     B(H, 0.04, 0.45, 0.1, M.dark, 2.75, 2.45, s * 1.4); B(H, 0.05, 0.25, 0.15, M.glass, 2.76, 2.65, s * 1.42);
     C(H, 0.11, 0.11, 0.1, M.light, 12, 4.15, 1.75, s * 0.95, 'x');
-    C(H, 0.28, 0.28, 1.0, M.olive, 12, 0.6, 1.4, s * 0.75, 'x'); // паливний бак
+    C(H, 0.28, 0.28, 1.0, M.olive, 12, 0.6, 1.4, s * 0.75, 'x');
     Z(H, M, 2.0, 1.75, s * 1.22, 0.75, s);
   }
-  C(H, 0.62, 0.62, 0.45, M.tire, 16, 1.05, 1.85, 0, 'x'); // запаска
-  cage(H, M, 2.4, 2.95, 0, 3.6, 2.7, 0.75, true); // сітка над кабіною
-  for (const s of [-1, 1]) { for (const x of [2.45, -3.35]) B(H, 0.04, 0.45, 0.55, M.rubber, x, 0.55, s * 1.02); B(H, 0.8, 0.35, 0.35, M.olive, 0.0, 1.0, s * 1.05); } // бризковики, ящик АКБ
-  C(H, 0.04, 0.05, 0.9, M.dark, 6, 1.4, 3.4, 1.0); // вихлоп
+  C(H, 0.62, 0.62, 0.45, M.tire, 16, 1.05, 1.85, 0, 'x');
+  cage(H, M, 2.4, 2.95, 0, 3.6, 2.7, 0.75, true);
+  for (const s of [-1, 1]) { for (const x of [2.45, -3.35]) B(H, 0.04, 0.45, 0.55, M.rubber, x, 0.55, s * 1.02); B(H, 0.8, 0.35, 0.35, M.olive, 0.0, 1.0, s * 1.05); }
+  C(H, 0.04, 0.05, 0.9, M.dark, 6, 1.4, 3.4, 1.0);
 }
 BUILD.truck = M => {
   const H = new THREE.Group(); ural(H, M);
@@ -363,7 +351,7 @@ BUILD.truck = M => {
   for (let i = 0; i < 5; i++) { const rb = new THREE.Mesh(new THREE.TorusGeometry(1.23, 0.03, 4, 12, Math.PI), M.dark); rb.rotation.y = Math.PI / 2; rb.scale.set(1, 0.75, 1); rb.position.set(-3.5 + i * 1.02, 2.43, 0); H.add(rb); }
   return { H };
 };
-/* БМ-21 «Град» */
+
 BUILD.mlrs = M => {
   const H = new THREE.Group(), T = new THREE.Group(); T.position.set(-1.6, 1.6, 0); ural(H, M);
   C(H, 0.7, 0.8, 0.3, M.dark, 14, -1.6, 1.4, 0);
@@ -373,11 +361,11 @@ BUILD.mlrs = M => {
   for (let i = 0; i < 4; i++) for (let j = 0; j < 10; j++) C(pack, 0.06, 0.06, 0.02, M.rubber, 8, 1.56, 0.1 + i * 0.19, -0.86 + j * 0.19, 'x');
   B(pack, 0.1, 0.85, 2.05, M.olive, -1.0, 0.4, 0); B(pack, 0.1, 0.85, 2.05, M.olive, 0.9, 0.4, 0);
   B(T, 0.5, 0.5, 0.3, M.dark, -0.2, 0.25, 1.0);
-  for (const s of [-1, 1]) B(H, 2.2, 0.06, 0.4, M.olive, -1.6, 1.3, s * 1.15); // площадки обслуги
+  for (const s of [-1, 1]) B(H, 2.2, 0.06, 0.4, M.olive, -1.6, 1.3, s * 1.15);
   crate(H, M, -3.4, 1.15, 0.7, 0.7, 0.4, 0.5); crate(H, M, -3.4, 1.15, -0.7, 0.7, 0.4, 0.5);
   return { H, T };
 };
-/* 2С19 «Мста-С» */
+
 BUILD.msta = M => {
   const H = new THREE.Group(), T = new THREE.Group(); T.position.set(-0.6, 1.85, 0);
   E(H, [[-3.7, 0.55], [3.0, 0.55], [3.75, 1.1], [2.6, 1.85], [-3.6, 1.85], [-3.8, 1.4]], 2.5, M.camo);
@@ -393,41 +381,40 @@ BUILD.msta = M => {
   C(T, 0.012, 0.015, 2.6, M.dark, 4, -1.6, 2.9, -1.0);
   cage(T, M, -0.2, 1.6, 0, 4.4, 3.6, 0.9, true);
   for (const s of [-1, 1]) { for (let i = 0; i < 8; i++) B(H, 0.88, 0.5, 0.04, M.rubber, -3.2 + i * 0.92, 0.9, s * 1.98, (i % 3 - 1) * 0.03 * s); for (let i = 0; i < 3; i++) crate(H, M, -3.0 + i * 1.0, 1.18, s * 1.62, 0.85, 0.45, 0.5); }
-  for (let i = 0; i < 4; i++) crate(T, M, -2.45, 0.2 + (i > 1 ? 0.5 : 0), -0.6 + (i % 2) * 1.2, 0.4, 0.5, 1.1); // заряди ззаду
+  for (let i = 0; i < 4; i++) crate(T, M, -2.45, 0.2 + (i > 1 ? 0.5 : 0), -0.6 + (i % 2) * 1.2, 0.4, 0.5, 1.1);
   C(H, 0.14, 0.14, 3.0, M.wood, 10, -3.85, 1.6, 0, 'z');
   return { H, T };
 };
-/* ЗРК «Тор» */
+
 BUILD.sam = M => {
   const H = new THREE.Group(), T = new THREE.Group(), RD = new THREE.Group(); T.position.set(-0.4, 1.8, 0);
   E(H, [[-3.4, 0.55], [2.9, 0.55], [3.5, 1.05], [2.5, 1.8], [-3.3, 1.8], [-3.5, 1.35]], 2.4, M.camo);
   for (const s of [-1, 1]) { B(H, 6.8, 0.06, 0.65, M.olive, 0, 1.12, s * 1.45); Z(H, M, 1.6, 1.4, s * 1.21, 0.8, s); }
   tracks(H, M, 6.7, 1.42, 0.55, 6, 0.36, 0.0, { top: 1.06, rollers: true });
   B(T, 3.2, 2.2, 2.6, M.camo, 0, 1.1, 0);
-  for (let i = 0; i < 2; i++) for (let j = 0; j < 4; j++) B(T, 0.55, 0.06, 0.55, M.dark, -0.4 + i * 0.65, 2.22, -0.95 + j * 0.62); // люки ракет
+  for (let i = 0; i < 2; i++) for (let j = 0; j < 4; j++) B(T, 0.55, 0.06, 0.55, M.dark, -0.4 + i * 0.65, 2.22, -0.95 + j * 0.62);
   const dish = C(T, 0.6, 0.6, 0.18, M.metal, 20, 1.72, 1.3, 0, 'x'); C(T, 0.45, 0.45, 0.2, M.dark, 16, 1.8, 1.3, 0, 'x');
   RD.position.set(-0.7, 2.25, 0); B(RD, 0.2, 0.25, 0.3, M.dark, 0, 0.1, 0); B(RD, 0.15, 1.1, 2.3, M.olive, 0, 0.8, 0); for (let i = 0; i < 6; i++) B(RD, 0.17, 0.05, 2.2, M.dark, 0, 0.35 + i * 0.18, 0);
   T.add(RD);
   for (const s of [-1, 1]) { for (let i = 0; i < 7; i++) B(H, 0.92, 0.45, 0.04, M.rubber, -2.8 + i * 0.95, 0.9, s * 1.79, (i % 2 ? 0.03 : -0.03) * s); crate(H, M, -2.4, 1.15, s * 1.45, 1.1, 0.4, 0.5); }
-  for (let i = 0; i < 3; i++) B(T, 0.05, 1.6, 0.05, M.dark, -1.55, 1.1, -0.9 + i * 0.9); B(T, 0.06, 0.06, 2.0, M.dark, -1.55, 1.9, 0); // поручні
+  for (let i = 0; i < 3; i++) B(T, 0.05, 1.6, 0.05, M.dark, -1.55, 1.1, -0.9 + i * 0.9); B(T, 0.06, 0.06, 2.0, M.dark, -1.55, 1.9, 0);
   roll(H, M, -3.2, 1.95, 0, 2.2, 0.17);
   return { H, T, RD };
 };
 
-/* «Шахед-136» / «Герань-2»: фюзеляж, два півкрила, двигун і штовхальний гвинт — окремі частини для розвалу */
 BUILD.shahed = M => {
   const H = new THREE.Group(), P = {};
   const fus = new THREE.Group(); fus.rotation.z = -Math.PI / 2; H.add(fus);
   lathe(fus, [[0, 1.85], [0.1, 1.78], [0.22, 1.55], [0.29, 1.2], [0.3, 0.6], [0.3, -1.3], [0.25, -1.62], [0.19, -1.78], [0, -1.8]], M.grey, 16);
-  lathe(fus, [[0, 1.86], [0.1, 1.78], [0.2, 1.6], [0.21, 1.5], [0, 1.5]], M.blackp, 14); // бойова частина
-  B(H, 0.6, 0.05, 0.05, M.dark, 0.2, 0.32, 0); C(H, 0.01, 0.01, 0.5, M.dark, 4, -0.6, 0.55, 0); // антена GNSS
-  B(H, 1.4, 0.03, 0.62, M.grey, 0.1, 0.3, 0); // кришка відсіку
+  lathe(fus, [[0, 1.86], [0.1, 1.78], [0.2, 1.6], [0.21, 1.5], [0, 1.5]], M.blackp, 14);
+  B(H, 0.6, 0.05, 0.05, M.dark, 0.2, 0.32, 0); C(H, 0.01, 0.01, 0.5, M.dark, 4, -0.6, 0.55, 0);
+  B(H, 1.4, 0.03, 0.62, M.grey, 0.1, 0.3, 0);
   for (const [nm, s] of [['wingL', 1], ['wingR', -1]]) {
     const W = new THREE.Group(); P[nm] = W;
     const sh = new THREE.Shape(); sh.moveTo(0.95, 0); sh.lineTo(-1.5, 1.3); sh.lineTo(-1.78, 1.3); sh.lineTo(-1.72, 0); sh.lineTo(0.95, 0);
     const g = new THREE.ExtrudeGeometry(sh, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 1 }); uvScale(g, 0.4, 0.4);
     const w = new THREE.Mesh(g, M.grey); w.rotation.x = s > 0 ? Math.PI / 2 : -Math.PI / 2; w.position.y = s > 0 ? 0.04 : 0.02; W.add(w);
-    B(W, 0.55, 0.75, 0.04, M.grey, -1.55, 0.3, s * 1.3); B(W, 0.18, 0.035, 0.55, M.dark, -1.66, 0.065, s * 0.75); // кінцева шайба, елерон
+    B(W, 0.55, 0.75, 0.04, M.grey, -1.55, 0.3, s * 1.3); B(W, 0.18, 0.035, 0.55, M.dark, -1.66, 0.065, s * 0.75);
     W.position.set(0, 0, s * 0.27);
   }
   const E = new THREE.Group(); P.engine = E; E.position.set(-1.95, 0, 0);
@@ -436,16 +423,16 @@ BUILD.shahed = M => {
   C(PR, 0.06, 0.06, 0.12, M.dark, 8, 0, 0, 0, 'x'); B(PR, 0.04, 1.25, 0.12, M.blackp, -0.02, 0, 0, 0.25, 0, 0);
   return { H, P };
 };
-/* Мі-8: фюзеляж, хвостова балка, рульовий гвинт і несучий гвинт — окремі частини */
+
 BUILD.heli = M => {
   const H = new THREE.Group(), P = {};
   const fus = new THREE.Group(); fus.rotation.z = -Math.PI / 2; fus.scale.set(1, 1, 0.92); H.add(fus);
   lathe(fus, [[0, 3.6], [0.7, 3.4], [1.15, 2.7], [1.3, 1.6], [1.32, -1.6], [1.15, -2.6], [0.7, -3.4], [0.45, -3.8], [0, -3.8]], M.heli, 18);
   const gl = new THREE.Mesh(new THREE.SphereGeometry(0.95, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.glass); gl.rotation.z = -Math.PI / 2; gl.scale.set(1.0, 0.95, 1.05); gl.position.set(2.85, 0.35, 0); H.add(gl);
-  B(H, 3.6, 0.8, 1.5, M.heli, -0.3, 1.45, 0, 0, 0, 0); C(H, 0.42, 0.45, 0.9, M.dark, 12, 1.65, 1.45, 0.42, 'x'); C(H, 0.42, 0.45, 0.9, M.dark, 12, 1.65, 1.45, -0.42, 'x'); // двигуни
-  for (const s of [-1, 1]) { C(H, 0.28, 0.28, 0.9, M.dark, 10, -1.9, 1.5, s * 0.75, 'x'); B(H, 2.4, 0.6, 0.55, M.heli, -0.4, -0.75, s * 1.3); B(H, 0.6, 0.3, 0.06, M.glass, 0.6, 0.35, s * 1.22); B(H, 0.6, 0.3, 0.06, M.glass, -0.6, 0.35, s * 1.22); B(H, 0.6, 0.3, 0.06, M.glass, -1.8, 0.35, s * 1.22); } // вихлопи, баки, ілюмінатори
-  for (const s of [-1, 1]) { B(H, 0.06, 0.9, 0.06, M.dark, 1.9, -1.2, s * 1.1); C(H, 0.28, 0.28, 0.2, M.rubber, 12, 1.9, -1.65, s * 1.1, 'z'); B(H, 0.06, 1.0, 0.06, M.dark, -1.5, -1.25, s * 1.55); C(H, 0.32, 0.32, 0.22, M.rubber, 12, -1.5, -1.7, s * 1.65, 'z'); } // шасі
-  for (const s of [-1, 1]) { B(H, 1.6, 0.06, 0.9, M.heli, -0.2, -0.2, s * 1.55); for (let i = 0; i < 3; i++) C(H, 0.2, 0.2, 1.1, M.dark, 8, -0.2, -0.45, s * (1.3 + i * 0.25), 'x'); } // пілони з блоками НАР
+  B(H, 3.6, 0.8, 1.5, M.heli, -0.3, 1.45, 0, 0, 0, 0); C(H, 0.42, 0.45, 0.9, M.dark, 12, 1.65, 1.45, 0.42, 'x'); C(H, 0.42, 0.45, 0.9, M.dark, 12, 1.65, 1.45, -0.42, 'x');
+  for (const s of [-1, 1]) { C(H, 0.28, 0.28, 0.9, M.dark, 10, -1.9, 1.5, s * 0.75, 'x'); B(H, 2.4, 0.6, 0.55, M.heli, -0.4, -0.75, s * 1.3); B(H, 0.6, 0.3, 0.06, M.glass, 0.6, 0.35, s * 1.22); B(H, 0.6, 0.3, 0.06, M.glass, -0.6, 0.35, s * 1.22); B(H, 0.6, 0.3, 0.06, M.glass, -1.8, 0.35, s * 1.22); }
+  for (const s of [-1, 1]) { B(H, 0.06, 0.9, 0.06, M.dark, 1.9, -1.2, s * 1.1); C(H, 0.28, 0.28, 0.2, M.rubber, 12, 1.9, -1.65, s * 1.1, 'z'); B(H, 0.06, 1.0, 0.06, M.dark, -1.5, -1.25, s * 1.55); C(H, 0.32, 0.32, 0.22, M.rubber, 12, -1.5, -1.7, s * 1.65, 'z'); }
+  for (const s of [-1, 1]) { B(H, 1.6, 0.06, 0.9, M.heli, -0.2, -0.2, s * 1.55); for (let i = 0; i < 3; i++) C(H, 0.2, 0.2, 1.1, M.dark, 8, -0.2, -0.45, s * (1.3 + i * 0.25), 'x'); }
   const T = new THREE.Group(); P.tail = T; T.position.set(-3.6, 0.55, 0);
   C(T, 0.32, 0.55, 5.8, M.heli, 12, -2.9, 0.15, 0, 'x'); const fin = E(T, [[-6.3, 0], [-5.5, 0], [-5.9, 1.9], [-6.5, 2.0]], 0.15, M.heli); fin.position.y = 0.1;
   B(T, 0.9, 0.06, 2.0, M.heli, -5.2, 0.15, 0);
@@ -459,27 +446,26 @@ BUILD.heli = M => {
   return { H, P };
 };
 
-/* залізниця: візки, рама — спільне */
 function bogies(H, M){
   for (const bx of [-3.6, 3.6]) {
     B(H, 2.6, 0.45, 2.2, M.dark, bx, 0.95, 0); B(H, 2.4, 0.08, 0.1, M.metal, bx, 1.05, 1.15); B(H, 2.4, 0.08, 0.1, M.metal, bx, 1.05, -1.15);
     for (const dx of [-0.75, 0.75]) for (const z of [-0.75, 0.75]) { C(H, 0.45, 0.45, 0.14, M.metal, 14, bx + dx, 0.85, z, 'z'); C(H, 0.2, 0.2, 0.18, M.dark, 8, bx + dx, 0.85, z * 1.15, 'z'); }
-    for (const z of [-1.0, 1.0]) for (const dx of [-0.35, 0.35]) C(H, 0.08, 0.08, 0.4, M.metal, 6, bx + dx, 1.0, z); // пружини
+    for (const z of [-1.0, 1.0]) for (const dx of [-0.35, 0.35]) C(H, 0.08, 0.08, 0.4, M.metal, 6, bx + dx, 1.0, z);
   }
   B(H, 11.2, 0.35, 2.7, M.dark, 0, 1.4, 0);
-  for (const x of [-5.75, 5.75]) { B(H, 0.3, 0.25, 0.4, M.metal, x, 1.25, 0); for (const z of [-0.8, 0.8]) C(H, 0.14, 0.14, 0.3, M.metal, 8, x, 1.3, z, 'x'); } // автозчеплення, буфери
+  for (const x of [-5.75, 5.75]) { B(H, 0.3, 0.25, 0.4, M.metal, x, 1.25, 0); for (const z of [-0.8, 0.8]) C(H, 0.14, 0.14, 0.3, M.metal, 8, x, 1.3, z, 'x'); }
 }
 BUILD.loco = M => {
   const H = new THREE.Group(); bogies(H, M);
   const g2 = M.olive.clone(); g2.color.setHex(0x4f6b45);
   E(H, [[-5.4, 1.6], [3.2, 1.6], [3.2, 4.0], [-5.2, 4.0], [-5.4, 3.8]], 2.6, g2);
-  E(H, [[3.2, 1.6], [5.6, 1.6], [5.6, 3.3], [5.2, 4.6], [3.2, 4.7]], 3.0, g2); // кабіна
+  E(H, [[3.2, 1.6], [5.6, 1.6], [5.6, 3.3], [5.2, 4.6], [3.2, 4.7]], 3.0, g2);
   for (const s of [-1, 1]) { for (let i = 0; i < 6; i++) B(H, 0.9, 0.9, 0.04, M.grille, -4.4 + i * 1.3, 3.0, s * 1.31); B(H, 1.0, 0.7, 0.05, M.glass, 4.3, 3.9, s * 1.51); B(H, 8.4, 0.12, 0.06, M.zhovt || M.light, -0.9, 2.0, s * 1.31); }
   B(H, 0.06, 0.8, 2.4, M.glass, 5.45, 3.85, 0, 0, 0, -0.35);
   B(H, 0.2, 0.25, 3.0, M.light, 5.62, 2.0, 0); C(H, 0.18, 0.18, 0.1, M.light, 12, 5.6, 4.35, 0, 'x');
-  B(H, 7.8, 0.35, 1.8, M.grille, -1.0, 4.15, 0); for (const x of [-3.5, -0.5]) C(H, 0.35, 0.35, 0.5, M.dark, 12, x, 4.4, 0); // вентилятори
-  for (const s of [-1, 1]) C(H, 0.03, 0.03, 2.4, M.metal, 6, 0, 2.55, s * 1.45, 'x'); // поручні
-  B(H, 3.4, 0.9, 1.2, M.dark, -1.0, 1.0, 0); // паливний бак
+  B(H, 7.8, 0.35, 1.8, M.grille, -1.0, 4.15, 0); for (const x of [-3.5, -0.5]) C(H, 0.35, 0.35, 0.5, M.dark, 12, x, 4.4, 0);
+  for (const s of [-1, 1]) C(H, 0.03, 0.03, 2.4, M.metal, 6, 0, 2.55, s * 1.45, 'x');
+  B(H, 3.4, 0.9, 1.2, M.dark, -1.0, 1.0, 0);
   return { H };
 };
 BUILD.wagon = M => {
@@ -498,16 +484,12 @@ BUILD.fuel = M => {
   C(H, 0.55, 0.55, 0.6, bl, 14, 0, 4.75, 0); C(H, 0.6, 0.6, 0.08, M.metal, 14, 0, 5.08, 0);
   for (const s of [-1, 1]) { B(H, 0.06, 1.2, 0.5, M.metal, 0, 4.2, s * 0.9); for (const x of [-3.5, 3.5]) B(H, 0.12, 0.12, 3.1, M.dark, x, 3.15, 0, 0, 0, 0); }
   for (const x of [-3.5, 3.5]) { const band = new THREE.Mesh(new THREE.TorusGeometry(1.52, 0.04, 6, 24), M.dark); band.rotation.y = Math.PI / 2; band.position.set(x, 3.15, 0); H.add(band); }
-  B(H, 10.5, 0.15, 0.6, M.dark, 0, 1.72, 1.2); B(H, 10.5, 0.15, 0.6, M.dark, 0, 1.72, -1.2); // площадки
+  B(H, 10.5, 0.15, 0.6, M.dark, 0, 1.72, 1.2); B(H, 10.5, 0.15, 0.6, M.dark, 0, 1.72, -1.2);
   return { H };
 };
 
-/* ---------- кеш прототипів і копії ---------- */
 const PROTO = {};
-/* ================= КАРТИ ОСВІТЛЕННЯ (UV1) =================
-   Детермінована розгортка всієї машини в один атлас: кожна плоска грань (пара трикутників) або трикутник —
-   окремий острів, упакований полицями. Той самий код працює і в грі, і при експорті в Blender, тому
-   запечені в Blender текстури (AO + кривизна) лягають точно, а важкі моделі завантажувати не треба. */
+
 function lightmapUV(root, A){
   A = A || 1024; const PAD = 3;
   const charts = [], tmp = new V3(), n = new V3(), e1 = new V3(), e2 = new V3();
@@ -522,7 +504,7 @@ function lightmapUV(root, A){
       n.copy(e1.subVectors(b, a)).cross(e2.subVectors(c, a)); const area = n.length(); if (area < 1e-9) { charts.push({ m, ids: [t * 3, t * 3 + 1, t * 3 + 2], u: [0, 0, 0], v: [0, 0, 0], w: 0.001, h: 0.001, uv1 }); continue; }
       n.divideScalar(area);
       let ids = [t * 3, t * 3 + 1, t * 3 + 2];
-      if (t + 1 < cnt / 3) { // пара копланарних трикутників зі спільним ребром — квад
+      if (t + 1 < cnt / 3) {
         const a2 = V(t * 3 + 3), b2 = V(t * 3 + 4), c2 = V(t * 3 + 5), n2 = new V3().subVectors(b2, a2).cross(new V3().subVectors(c2, a2));
         const l2 = n2.length();
         if (l2 > 1e-9 && n2.divideScalar(l2).dot(n) > 0.999) {
@@ -536,7 +518,7 @@ function lightmapUV(root, A){
       charts.push({ ids, u: us.map(x => x - u0), v: vs.map(x => x - v0), w: Math.max(...us) - u0, h: Math.max(...vs) - v0, uv1 });
     }
   }
-  /* щільність текселів: підбираємо, щоб усе влізло */
+
   let area = 0; charts.forEach(c => { area += (c.w + 0.02) * (c.h + 0.02); });
   let d = Math.sqrt(A * A * 0.55 / Math.max(area, 1e-6));
   const order = charts.map((c, i) => i).sort((i, j) => (charts[j].h - charts[i].h) || (charts[j].w - charts[i].w) || (i - j));
@@ -553,7 +535,7 @@ function lightmapUV(root, A){
   for (const c of charts) c.ids.forEach((id, j) => { c.uv1[id * 2] = (c.px + PAD + c.u[j] * d) / A; c.uv1[id * 2 + 1] = (c.py + PAD + c.v[j] * d) / A; });
   return { density: d, charts: charts.length };
 }
-/* запечені в Blender карти: R — затінення (AO), G — кривизна ребер (злам фарби) */
+
 const AO_TEX = {};
 function bakedTex(type){
   const src = window.RINO_AO && window.RINO_AO[type]; if (!src) return null;
@@ -576,14 +558,14 @@ function applyBaked(mat, tex){
   mat.customProgramCacheKey = () => 'baked1';
   mat.needsUpdate = true;
 }
-/* ===== готові моделі (Sketchfab → Blender → js/vehicles_models.js) ===== */
+
 const GLB_MAT = {}; let ZMAT = null;
 function glbMaterial(type, src){
   if (GLB_MAT[type]) return GLB_MAT[type];
   const img = new Image(), t = new THREE.Texture(img); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4;
   img.onload = () => { t.needsUpdate = true; }; img.src = src.img;
   const m = new THREE.MeshStandardMaterial({ map: t, vertexColors: true, roughness: 0.82, metalness: 0.12, side: THREE.DoubleSide });
-  m.name = 'hot'; m.userData.glb = true; m.shadowSide = THREE.BackSide; // без «смугастих» самотіней (shadow acne)
+  m.name = 'hot'; m.userData.glb = true; m.shadowSide = THREE.BackSide;
   return GLB_MAT[type] = m;
 }
 function glbProto(type){
@@ -599,7 +581,7 @@ function glbProto(type){
     for (let i = 0; i < n.vc; i++) {
       for (let k = 0; k < 3; k++) { P[i * 3 + k] = n.mn[k] + (q[i * 3 + k] + 32768) / 65535 * n.sz[k]; N[i * 3 + k] = nn[i * 4 + k] / 127; }
       U[i * 2] = uu[i * 2] / 65535; U[i * 2 + 1] = uu[i * 2 + 1] / 65535;
-      /* бруд знизу і пил зверху — як у процедурної техніки */
+
       const y = P[i * 3 + 1] + yOff, px = P[i * 3] + n.t[0], pz = P[i * 3 + 2] + n.t[2], ny = N[i * 3 + 1];
       const wob = Math.sin(px * 3.1 + pz * 1.7) * 0.12 + Math.sin(px * 7.3 - pz * 4.1) * 0.06;
       const mud = air ? 0 : Math.max(0, Math.min(1, (1.1 + wob - y) / 1.0)) * 0.6, dust = air ? 0 : Math.max(0, ny - 0.6) * 0.25;
@@ -616,7 +598,7 @@ function glbProto(type){
     byName[n.name] = grp;
   }
   const g = new THREE.Group(), M = mats();
-  /* розпізнавальні «Z» на бортах ворожої техніки */
+
   const ZS = { tank: [0.1, 0.55, 1.0], bmp: [0.0, 0.6, 0.9], btr: [-0.15, 0.62, 1.0], tigr: [-0.25, 0.55, 0.75], truck: [0.25, 0.52, 0.8], mlrs: [0.28, 0.5, 0.8], msta: [-0.05, 0.6, 1.0], sam: [0.15, 0.58, 0.95] };
   if (ZS[type] && byName.H) {
     const zm = ZMAT || (ZMAT = new THREE.MeshStandardMaterial({ map: window.Look.tex.z, transparent: true, roughness: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
@@ -668,12 +650,9 @@ function make(type){
   if (P.rd) g.userData.radar = kids[1].children[kids[1].children.length - 1];
   return { g, hot };
 }
-/* ================= РУЙНУВАННЯ =================
-   Vehicles.wreck(t, ctx) — після ураження: зрив башти (детонація БК), уламки, катки й траки,
-   обгорілий корпус із жаром, що тліє; «Град» — розліт власних ракет; легкі машини перекидає.
-   ctx: { scene, height(x,z), smoke(p,size), fire(p,size,vy), pop(p,loud), burn(p,life), thermal, low } */
+
 const DEB = {};
-/* рваний уламок: вершини зміщуються за хешем позиції (без розривів на швах), лист броні гнеться */
+
 function shard(g, amp, seed){
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
@@ -693,7 +672,7 @@ function debrisKit(){
   };
   return DEB;
 }
-/* обгорілі матеріали: іржа + кіптява + жар */
+
 function charMaterial(m, thermal){
   const T = tex();
   if (m.transparent && !m.alphaTest) { m.opacity *= 0.25; m.color.setRGB(0.2, 0.18, 0.16); return; }
@@ -713,7 +692,7 @@ class Wreck {
     const type = t.type, g = t.g, low = !!ctx.low;
     const K = debrisKit();
     if (type === 'shahed' || type === 'heli') { this.air(t, ctx, K); return; }
-    /* 1. корпус обгорає */
+
     g.traverse(o => { if (o.isMesh && o.material && !this.mats.has(o.material)) { charMaterial(o.material, ctx.thermal); this.mats.add(o.material); } });
     this.charMat = new THREE.MeshStandardMaterial({ map: tex().burnt, color: 0xeeeeee, roughness: 1, metalness: 0.2, vertexColors: true, emissive: ctx.thermal ? 0xffffff : 0xff4410, emissiveMap: tex().embers, emissiveIntensity: 1.1 });
     this.darkMat = new THREE.MeshStandardMaterial({ color: 0x1c1b19, roughness: 0.9, metalness: 0.4, vertexColors: true, emissive: ctx.thermal ? 0xffffff : 0xff3a08, emissiveMap: tex().embers, emissiveIntensity: 0.8 });
@@ -721,14 +700,14 @@ class Wreck {
     const heavy = ['tank', 'msta', 'sam', 'bmp', 'btr'].includes(type), tracked = ['tank', 'msta', 'sam', 'bmp'].includes(type);
     const yaw = g.rotation.y, fwd = new V3(Math.cos(yaw), 0, -Math.sin(yaw)), side = new V3(Math.sin(yaw), 0, Math.cos(yaw));
     const base = g.position.clone();
-    /* 2. легкі машини підкидає й перекидає, важкі — осідають з нахилом */
+
     if (type === 'tigr' || type === 'truck') {
       const s = Math.random() < 0.5 ? -1 : 1;
       this.addBody(g, new V3(0, type === 'tigr' ? 7.5 : 4.5, 0).addScaledVector(side, s * (type === 'tigr' ? 2.5 : 1.2)), fwd.clone().multiplyScalar(s * (type === 'tigr' ? 3.2 : 1.4)), 0, { hull: true, box: true });
     } else {
       g.rotation.z = (Math.random() - 0.5) * 0.12; g.rotation.x = (Math.random() - 0.5) * 0.1; g.position.y -= 0.12;
     }
-    /* 3. башта: зрив від детонації боєкомплекту */
+
     const tur = g.userData.turret;
     if (tur && type !== 'mlrs') {
       const pow = { tank: [15, 21], msta: [9, 12], sam: [4, 6], bmp: [6, 9], btr: [5, 8] }[type] || [5, 8];
@@ -742,7 +721,7 @@ class Wreck {
         if (type === 'tank' || type === 'msta') { this.jet = { p: w.clone(), t: 0, life: 1.6 }; ctx.pop(w.clone().add(UP), true); }
       });
     }
-    /* 4. «Град»: пакет розвертає, ракети розлітаються */
+
     if (type === 'mlrs' && tur) {
       tur.rotation.z += 0.35; tur.rotation.y += (Math.random() - 0.5) * 0.6;
       const n = low ? 5 : 9;
@@ -754,7 +733,7 @@ class Wreck {
         this.addBody(m, dir.multiplyScalar(22 + Math.random() * 18), new V3(), 0.1, { rocket: true, life: 3.2, loud: i < 3 });
       });
     }
-    /* 5. уламки: листи броні, ящики, люки, катки, траки, колеса */
+
     const box = new THREE.Box3().setFromObject(g), size = box.getSize(new V3());
     const N = (heavy ? 16 : 10) * (low ? 0.5 : 1) | 0;
     const kinds = tracked ? ['plate', 'chunk', 'panel', 'hatch', 'plate', 'wheel', 'link', 'link', 'panel'] : type === 'mlrs' || type === 'truck' || type === 'btr' || type === 'tigr' ? ['plate', 'chunk', 'panel', 'tire', 'plate', 'chunk'] : ['plate', 'chunk', 'panel'];
@@ -770,7 +749,7 @@ class Wreck {
       const w = new V3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14);
       this.addBody(m, v, w, k === 'tire' ? 0.4 : k === 'wheel' ? 0.3 : 0.08 * sc, { trail: i < 3, roll: k === 'wheel' || k === 'tire' });
     }
-    /* 6. вторинні вибухи боєкомплекту / пального */
+
     const pops = type === 'tank' ? 3 : type === 'msta' ? 4 : type === 'truck' || type === 'mlrs' ? 2 : 1;
     for (let i = 0; i < pops; i++) this.at(1.4 + i * (0.9 + Math.random() * 1.4), () => {
       const p = new V3((Math.random() - 0.5) * size.x * 0.5, size.y * 0.6, (Math.random() - 0.5) * size.z * 0.5).add(base);
@@ -779,7 +758,7 @@ class Wreck {
         this.addBody(m, new V3((Math.random() - 0.5) * 10, 6 + Math.random() * 8, (Math.random() - 0.5) * 10), new V3(5, 7, 3), 0.05, {}); }
     });
   }
-  /* збиття в повітрі: відривання крил / хвостової балки / гвинтів, падіння з вогняним слідом, вибух на землі */
+
   air(t, ctx, K){
     const g = t.g, type = t.type, U = g.userData;
     g.traverse(o => { if (o.isMesh && o.material && !this.mats.has(o.material) && !o.material.transparent) { charMaterial(o.material, ctx.thermal); o.material.emissiveIntensity *= 0.6; this.mats.add(o.material); } });
@@ -807,7 +786,7 @@ class Wreck {
     ctx.pop(g.position.clone(), false);
   }
   at(time, fn){ this.events.push({ time, fn }); }
-  /* переносимо частину машини у світ, зберігаючи положення */
+
   detach(o){
     o.updateWorldMatrix(true, false);
     const m = o.matrixWorld.clone(); o.parent.remove(o); this.ctx.scene.add(o);
@@ -820,7 +799,7 @@ class Wreck {
   update(dt){
     const ctx = this.ctx; this.time += dt;
     for (let i = this.events.length - 1; i >= 0; i--) if (this.time >= this.events[i].time) { const e = this.events[i]; this.events.splice(i, 1); e.fn(); }
-    /* струмінь полум'я з погону башти */
+
     if (this.jet) { const J = this.jet; J.t += dt; for (let k = 0; k < 3; k++) ctx.fire(J.p.clone().add(new V3((Math.random() - 0.5) * 0.8, 0.5 + Math.random(), (Math.random() - 0.5) * 0.8)), 2.2 + Math.random() * 2.5 * (1 - J.t / J.life), 9 + Math.random() * 10); if (Math.random() < 0.5) ctx.smoke(J.p.clone().add(new V3(0, 3, 0)), 3.5); if (J.t > J.life) this.jet = null; }
     const dq = new THREE.Quaternion();
     for (let i = this.bodies.length - 1; i >= 0; i--) {
@@ -846,7 +825,7 @@ class Wreck {
           if (b.trail || b.hull) { ctx.smoke(o.position.clone(), 3); }
         } else {
           b.v.set(0, 0, 0);
-          /* лягти на бік / дах / колеса — до найближчої стійкої пози */
+
           const up = UP.clone().applyQuaternion(o.quaternion), target = new THREE.Quaternion();
           const want = Math.abs(up.y) > 0.5 || !b.hull ? new V3(0, Math.sign(up.y) || 1, 0) : new V3(up.x, 0, up.z).normalize();
           target.setFromUnitVectors(up, want).multiply(o.quaternion);
@@ -860,7 +839,7 @@ class Wreck {
       b.settle.t = Math.min(1, b.settle.t + dt * 3); b.o.quaternion.slerpQuaternions(b.settle.from, b.settle.to, b.settle.t);
       if (b.box) { b.o.updateMatrixWorld(true); BX.setFromObject(b.o); b.o.position.y += ctx.height(b.o.position.x, b.o.position.z) - BX.min.y - 0.05; }
     }
-    /* жар поступово згасає, але тліє довго */
+
     const k = Math.max(0.18, Math.exp(-this.time / 10)) * (0.85 + Math.random() * 0.3);
     for (const m of this.mats) if (m.emissiveMap) m.emissiveIntensity = (ctx.thermal ? 1.2 : 1.1) * k;
     return this.time < 90;

@@ -1,12 +1,9 @@
-/* РІНО: Операція — 3D-модель FPV-дрона (з Blender) у кадрі камери:
-   рама й пропелери видно, як у справжньому FPV-відео. Малюється окремим шаром поверх світу. */
 (function(){
 'use strict';
 const THREE = window.THREE;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 
-/* ---------- мінімальний завантажувач .glb (без мережі, з base64) ---------- */
 function b64ToBuf(b64){ const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; }
 const COMP = { 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array, 5121: Uint8Array, 5122: Int16Array, 5120: Int8Array };
 const SIZE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
@@ -68,7 +65,6 @@ function loadGLB(b64){
   return root;
 }
 
-/* ---------- текстура розмитого пропелера (смуги-«лопаті» на прозорому диску) ---------- */
 function blurTexture(){
   const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
   const g = c.getContext('2d'), R = S / 2;
@@ -87,7 +83,6 @@ function blurTexture(){
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-/* ---------- вид дрона в кадрі ---------- */
 class DroneView {
   constructor(){
     this.ok = false; this.visible = false;
@@ -95,7 +90,7 @@ class DroneView {
     try { this.model = loadGLB(window.RINO_DRONE_GLB); } catch (e) { console.warn('Дрон 3D не завантажено:', e); return; }
     this.scene = new THREE.Scene();
     this.cam = new THREE.PerspectiveCamera(90, 1, 0.003, 2);
-    /* камера стоїть там, де об'єктив FPV-камери, трохи нижче й позаду — щоб у кадр потрапляли пропелери */
+
     this.cam.position.set(0, -0.008, -0.095);
     this.cam.rotation.set(0.44, 0, 0, 'YXZ');
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x445533, 1.5);
@@ -103,9 +98,9 @@ class DroneView {
     this.scene.add(this.hemi, this.sun, this.model);
     this.sunDir = new THREE.Vector3(0.35, 0.85, 0.35);
     this.Y = new THREE.Vector3(0, 1, 0);
-    /* ховаємо камеру самого дрона (вона закривала б кадр) */
+
     this.model.traverse(o => { if (/^Kamera/.test(o.name)) o.visible = false; });
-    /* пропелери: лопаті + диск розмиття */
+
     const tex = blurTexture(), geo = new THREE.CircleGeometry(0.066, 48);
     this.props = [];
     this.model.traverse(o => {
@@ -127,7 +122,7 @@ class DroneView {
     this.sun.color.setHex(E.sun[0]); this.sun.intensity = E.sun[1] * 0.9;
     this.sunDir.set(E.sunDir[0], E.sunDir[1], E.sunDir[2]).normalize();
   }
-  /* гра: Game з fpv.js; spinning=false — мотори стоять (лопаті видно чітко) */
+
   update(dt, game){
     const D = game && game.drone;
     const show = this.ok && D && D.kind === 'fpv' && game.camMode === 0 && D.alive && !game.kc && !game.over && game.settings.droneView !== false;
@@ -140,10 +135,10 @@ class DroneView {
       p.spinner.rotation.y += dt * (5 + this.thr * 9) * p.dir;
       p.spinner.children[0].material.opacity = 0.38 + this.thr * 0.2;
     }
-    /* вібрація рами від моторів */
+
     const v = 0.00025 + this.thr * 0.0004;
     this.model.position.set((Math.random() - 0.5) * v, (Math.random() - 0.5) * v, 0);
-    /* сонце світить з того ж боку, що й у світі */
+
     this.sun.position.copy(this.sunDir).applyAxisAngle(this.Y, -(D.yaw - Math.PI / 2));
     const c = game.camera;
     if (this.cam.fov !== c.fov || this.cam.aspect !== c.aspect) { this.cam.fov = c.fov; this.cam.aspect = c.aspect; this.cam.updateProjectionMatrix(); }

@@ -1,9 +1,6 @@
 (function(){
 'use strict';
-/* РІНО: Операція — ландшафт «як на Донбасі»:
-   поля-прямокутники з лісосмугами, польові дороги, балки з байрачним лісом, терикони, ставки;
-   сліди війни: поля вирв, посічені лісосмуги, згорілі поля й техніка, протидронові сітки над дорогами;
-   наші FPV-екіпажі на старті; ворожі FPV-перехоплювачі. */
+
 const THREE = window.THREE, V3 = THREE.Vector3;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -22,19 +19,19 @@ function tex(){
   if (TX) return TX;
   const R = rng(77);
   TX = {
-    /* колія польової дороги: дві темні колії на прозорому */
+
     track: canvasTex(128, (g, s) => {
       g.clearRect(0, 0, s, s);
       const band = (x0, w, a) => { const gr = g.createLinearGradient(x0, 0, x0 + w, 0); gr.addColorStop(0, 'rgba(70,55,40,0)'); gr.addColorStop(0.5, `rgba(70,55,40,${a})`); gr.addColorStop(1, 'rgba(70,55,40,0)'); g.fillStyle = gr; g.fillRect(x0, 0, w, s); };
       band(0, s, 0.35); band(s * 0.12, s * 0.26, 0.85); band(s * 0.62, s * 0.26, 0.85);
       for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(40,30,20,${R() * 0.25})`; g.fillRect(R() * s, R() * s, 1 + R() * 3, 1 + R() * 3); }
     }),
-    /* протидронова сітка */
+
     net: canvasTex(128, (g, s) => {
       g.fillStyle = 'rgba(34,36,30,0.28)'; g.fillRect(0, 0, s, s); g.strokeStyle = 'rgba(26,28,24,1)'; g.lineWidth = 2.5;
       for (let i = -s; i <= 2 * s; i += 10) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i - s * 0.25, s); g.stroke(); g.beginPath(); g.moveTo(i, 0); g.lineTo(i + s * 0.25, s); g.stroke(); }
     }),
-    /* маскувальна сітка */
+
     camo: canvasTex(128, (g, s) => {
       g.clearRect(0, 0, s, s);
       for (let i = 0; i < 160; i++) { const c = ['rgba(70,82,48,.95)', 'rgba(96,92,60,.95)', 'rgba(48,56,36,.95)'][i % 3]; g.fillStyle = c; g.beginPath(); g.ellipse(R() * s, R() * s, 4 + R() * 9, 3 + R() * 6, R() * 3, 0, 7); g.fill(); }
@@ -47,14 +44,14 @@ class Donbas {
   constructor(W){
     this.W = W; const m = W.m, seed = m.seed, r = rng(seed * 131 + 17);
     this.r = r;
-    /* сітка полів: основні лісосмуги (u) часто, поперечні (v) рідше */
+
     this.ang = (m.fieldAng != null ? m.fieldAng : r() * Math.PI);
     this.ca = Math.cos(this.ang); this.sa = Math.sin(this.ang);
     this.cu = []; for (let u = -760 + r() * 120; u < 760; u += 150 + r() * 120) this.cu.push(u);
     this.cv = []; for (let v = -760 + r() * 200; v < 760; v += 280 + r() * 260) this.cv.push(v);
     const flats = W.flat;
     const farFrom = (x, z, R) => flats.every(f => Math.hypot(x - f.x, z - f.z) > f.r + R) && W.roadDist(x, z) > R && (!W.rivers.length || W.bank(x, z) > R) && (!W.rails.length || W.polyDist(W.rails, x, z) > R);
-    /* балки — звивисті яри з байрачним лісом */
+
     this.balkas = [];
     const nb = m.balkas != null ? m.balkas : 1 + (r() < 0.6 ? 1 : 0);
     for (let b = 0; b < nb; b++) {
@@ -65,7 +62,7 @@ class Donbas {
       let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; pts.forEach(([px, pz]) => { x0 = Math.min(x0, px); x1 = Math.max(x1, px); z0 = Math.min(z0, pz); z1 = Math.max(z1, pz); });
       this.balkas.push({ p: pts, w, d, bb: [x0 - w, x1 + w, z0 - w, z1 + w] });
     }
-    /* терикони */
+
     this.heaps = [];
     const nh = m.heaps != null ? m.heaps : (r() < 0.65 ? 1 : 0) + (r() < 0.25 ? 1 : 0);
     for (let i = 0, tries = 0; i < nh && tries < 60; tries++) {
@@ -75,7 +72,7 @@ class Donbas {
       if (this.heaps.some(h => Math.hypot(h.x - x, h.z - z) < h.R + R + 40)) continue;
       this.heaps.push({ x, z, R, H: 30 + r() * 24, ph: r() * 6, burn: r() < 0.5 }); i++;
     }
-    /* ставки */
+
     this.ponds = [];
     const np = m.ponds != null ? m.ponds : 1 + (r() < 0.5 ? 1 : 0);
     const cands = []; for (let i = 0; i < 40; i++) { const x = (r() - 0.5) * 1000, z = (r() - 0.5) * 1000; cands.push([x, z, W.lowH(x, z)]); }
@@ -87,7 +84,7 @@ class Donbas {
       if ((m.targets || []).some(t => Math.hypot(t.x - x, t.z - z) < a + 25)) continue;
       this.ponds.push({ x, z, a, b, rot: r() * Math.PI, wy: W.lowH(x, z) - 1.0 });
     }
-    /* поля вирв (сліди обстрілів біля лісосмуг і позицій) */
+
     const war = m.war != null ? m.war : 1;
     const nc = Math.round((m.n && m.n < 3 ? 3 : 7) * war);
     for (let c = 0; c < nc; c++) {
@@ -97,7 +94,7 @@ class Donbas {
       for (let i = 0; i < k; i++) { const a = r() * 6.28, d = Math.pow(r(), 0.7) * 55; W.craters.push({ x: cx + Math.cos(a) * d, z: cz + Math.sin(a) * d, rad: 1.8 + r() * 3.6 }); }
     }
     this.war = war;
-    /* маскувальні навіси над технікою: під них треба залітати збоку (лише для FPV-місій) */
+
     this.canopies = [];
     const COVER = ['gun', 'msta', 'mlrs', 'tank', 'sam', 'bmp', 'truck', 'btr'];
     const DF = W.m.diff != null ? W.m.diff : 1, CAN_P = [0.25, 0.4, 0.6][DF], CAN_MAX = [2, 3, 4][DF];
@@ -112,7 +109,7 @@ class Donbas {
         this.canopies.push({ x: t.x, z: t.z, ry: (t.rot || 0), hw: big ? 7 : 5.5, hd: big ? 5 : 4.5, h: big ? 4.4 : 3.6, openA: toS + (r() - 0.5) * 1.2 });
       });
     }
-    /* «сітки» над дорогами (не на дорозі колони) */
+
     this.nets = [];
     const conv = m.convoy && m.convoy.path;
     (m.netList || []).forEach(([A, B]) => this.nets.push({ a: A, b: B, hw: 4.2, h: 4.6 }));
@@ -128,7 +125,7 @@ class Donbas {
       this.nets.push({ a: A, b: B, hw: 4.2, h: 4.6 }); i++;
     }
   }
-  /* координати в системі полів */
+
   uv(x, z){ return [x * this.ca + z * this.sa, -x * this.sa + z * this.ca]; }
   nearCut(list, u){ let best = 1e9, idx = -1; for (let i = 0; i < list.length; i++) { const d = u - list[i]; if (Math.abs(d) < Math.abs(best)) { best = d; idx = i; } } return [best, idx]; }
   cell(x, z){
@@ -138,14 +135,14 @@ class Donbas {
     const [du] = this.nearCut(this.cu, u), [dv] = this.nearCut(this.cv, v);
     return { u, v, iu, iv, du, dv };
   }
-  /* чи є відрізок поперечної лісосмуги між двома основними (не всі є) */
+
   vLine(iu, iv){ return hash2(iu, iv, this.W.seed + 71) < 0.62; }
   fieldType(iu, iv){
     const h = hash2(iu, iv, this.W.seed + 41);
-    if (h < 0.08 * this.war) return 5;            // згоріле
-    return [0, 0, 1, 1, 2, 2, 3, 4][(hash2(iu, iv, this.W.seed + 43) * 8) | 0]; // рілля, стерня, озимина, соняшник, пар
+    if (h < 0.08 * this.war) return 5;
+    return [0, 0, 1, 1, 2, 2, 3, 4][(hash2(iu, iv, this.W.seed + 43) * 8) | 0];
   }
-  /* рельєф */
+
   carve(x, z, h){
     for (const b of this.balkas) {
       if (x < b.bb[0] || x > b.bb[1] || z < b.bb[2] || z > b.bb[3]) continue;
@@ -171,7 +168,7 @@ class Donbas {
   inPond(x, z, pad){ for (const p of this.ponds) { const dx = x - p.x, dz = z - p.z, c = Math.cos(p.rot), s = Math.sin(p.rot), lx = dx * c - dz * s, lz = dx * s + dz * c; if ((lx / (p.a + pad)) ** 2 + (lz / (p.b + pad)) ** 2 < 1) return true; } return false; }
   onHeap(x, z, f){ for (const t of this.heaps) if (Math.hypot(x - t.x, z - t.z) < t.R * f) return t; return null; }
   balkaDist(x, z){ let best = 1e9; for (const b of this.balkas) { if (x < b.bb[0] || x > b.bb[1] || z < b.bb[2] || z > b.bb[3]) continue; const P = b.p; for (let i = 0; i < P.length - 1; i++) best = Math.min(best, segT(x, z, P[i][0], P[i][1], P[i + 1][0], P[i + 1][1]) / b.w); } return best; }
-  /* колір землі */
+
   paint(x, z, tmp, E){
     const g = E.g, snow = !!E.snow, W = this.W;
     const C = this.C || (this.C = {
@@ -197,13 +194,13 @@ class Donbas {
     for (const t of this.heaps) { const d = Math.hypot(x - t.x, z - t.z); if (d < t.R * 1.08) { const k = smooth(t.R * 1.08, t.R * 0.85, d); tmp.lerp(C.slag, k * 0.95); if (t.burn) tmp.lerp(C.slagR, k * 0.35 * (0.5 + 0.5 * Math.sin(Math.atan2(z - t.z, x - t.x) * 5 + t.ph))); } }
     for (const p of this.ponds) { const dx = x - p.x, dz = z - p.z, cc = Math.cos(p.rot), s = Math.sin(p.rot), lx = dx * cc - dz * s, lz = dx * s + dz * cc, e = Math.sqrt((lx / p.a) ** 2 + (lz / p.b) ** 2); if (e < 1.35) tmp.lerp(snow ? col(0xe9eef2) : C.mud, smooth(1.35, 1.0, e) * 0.7); }
   }
-  /* дерева лісосмуг: повертає [x, z, kind] (kind 0 — живе, 1 — посічене) */
+
   lineTrees(limit, okFn){
     const W = this.W, out = [], seed = W.seed, low = W.m.quality !== 'high';
     const rows = low ? [0] : [-2.6, 0, 2.6];
     const push = (u, v, ia, ib, k) => {
       const segId = Math.floor(v / 30), h = hash2(ia, segId, seed + 7 + ib);
-      if (h < 0.1) return;                                    // розрив у смузі
+      if (h < 0.1) return;
       const dead = hash2(ia, segId, seed + 9 + ib) < 0.22 * this.war;
       for (const o of rows) {
         const jx = u + o + (hash2(ia * 31 + k, v * 7, seed) - 0.5) * 1.6, jv = v + (hash2(v * 3, ia + k, seed + 2) - 0.5) * 2.2;
@@ -215,7 +212,7 @@ class Donbas {
     };
     const step = low ? 5.5 : 4.4;
     for (let i = 0; i < this.cu.length && out.length < limit; i++) for (let v = -760; v < 760 && out.length < limit; v += step) push(this.cu[i], v, i, 0, 0);
-    /* поперечні — одним-двома рядами, лише між основними, де є */
+
     for (let j = 0; j < this.cv.length && out.length < limit; j++) for (let u = -760; u < 760 && out.length < limit; u += step + 1) {
       let iu = 0; while (iu < this.cu.length && this.cu[iu] < u) iu++;
       if (!this.vLine(iu, j)) continue;
@@ -230,7 +227,7 @@ class Donbas {
     }
     return out;
   }
-  /* декор: польові дороги, ставки, сітки, наші позиції, техніка в полях */
+
   decor(){
     const W = this.W, m = W.m, E = W.env, T = tex(), grp = W.group, r = this.r;
     const ribbon = (pts, w, mat, lift) => {
@@ -246,7 +243,7 @@ class Donbas {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
       const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; mesh.renderOrder = 1; grp.add(mesh); return mesh;
     };
-    /* польові дороги вздовж лісосмуг */
+
     const trackMat = new THREE.MeshLambertMaterial({ map: T.track, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, color: E.snow ? 0xcfc6bc : E.night ? 0x6a6050 : 0xffffff, opacity: E.snow ? 0.8 : 0.95 });
     this.cu.forEach((u, i) => {
       if (hash2(i, 3, W.seed + 51) < 0.35) return;
@@ -260,7 +257,7 @@ class Donbas {
       }
       flush();
     });
-    /* ставки */
+
     for (const p of this.ponds) {
       const g = new THREE.CircleGeometry(1, 40); g.rotateX(-Math.PI / 2); g.scale(p.a * 1.06, 1, p.b * 1.06); g.rotateY(-p.rot);
       const tx = window.Look.tex.water.clone(); tx.needsUpdate = true; tx.repeat.set(3, 3);
@@ -268,7 +265,7 @@ class Donbas {
       const mat = new THREE.MeshStandardMaterial({ color: ice ? 0xc5d6e0 : E.night ? 0x18222b : 0x3d5a5e, map: tx, roughness: ice ? 0.3 : 0.06, metalness: ice ? 0.1 : 0.5, transparent: !ice, opacity: 0.92 });
       const w = new THREE.Mesh(g, mat); w.position.set(p.x, p.wy, p.z); w.receiveShadow = true; grp.add(w);
       if (!ice) W.water.push({ tx, ice: false });
-      /* очерет по берегах */
+
       if (!ice && window.Look.geo && window.Look.geo.tuft) {
         const n = 90, im = new THREE.InstancedMesh(window.Look.geo.tuft, new THREE.MeshLambertMaterial({ map: window.Look.tex.grass, alphaTest: 0.4, color: E.night ? 0x3a4030 : 0x8a8a4a }), n);
         const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new V3(), P = new V3();
@@ -276,7 +273,7 @@ class Donbas {
         grp.add(im);
       }
     }
-    /* сітки над дорогами */
+
     const netMat = new THREE.MeshLambertMaterial({ map: T.net, transparent: true, alphaTest: 0.1, depthWrite: false, side: THREE.DoubleSide, color: E.snow ? 0x4a4a46 : 0x2e302a });
     const poleMat = new THREE.MeshLambertMaterial({ color: 0x4f4030 });
     this.netSegs = [];
@@ -292,7 +289,7 @@ class Donbas {
         }
         roof.push([x, z]);
       }
-      /* дах і боки сітки */
+
       const pos = [], uv = [], idx = [];
       const addStrip = (A, B, uScale) => {
         const base = pos.length / 3;
@@ -311,7 +308,7 @@ class Donbas {
     for (const C of this.canopies) {
       const gy = W.height(C.x, C.z), c = Math.cos(C.ry), sn = Math.sin(C.ry);
       const wpt = (lx, lz) => [C.x + lx * c + lz * sn, C.z - lx * sn + lz * c];
-      /* яка сторона відкрита: та, що найближче дивиться на напрям openA */
+
       const sides = [[1, 0], [-1, 0], [0, 1], [0, -1]];
       let best = -2; sides.forEach((d, i) => { const wx = d[0] * c + d[1] * sn, wz = -d[0] * sn + d[1] * c, dot = wx * Math.cos(C.openA) + wz * Math.sin(C.openA); if (dot > best) { best = dot; C.open = i; } });
       for (const [lx, lz] of [[-C.hw, -C.hd], [C.hw, -C.hd], [-C.hw, C.hd], [C.hw, C.hd], [0, -C.hd], [0, C.hd]]) { const [x, z] = wpt(lx, lz); const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, C.h + 0.2, 5), poleMat); pole.position.set(x, W.height(x, z) + C.h / 2, z); pole.castShadow = true; grp.add(pole); }
@@ -327,7 +324,7 @@ class Donbas {
       });
       grp.add(g);
     }
-    /* рулони сіна на стерні */
+
     if (window.Props && window.Props.has('hay')) {
       const hp = window.Props.parts('hay'), pts = [];
       for (let t = 0; t < 400 && pts.length < 70; t++) {
@@ -342,9 +339,9 @@ class Donbas {
         ims.forEach(im => { im.castShadow = im.receiveShadow = true; grp.add(im); });
       }
     }
-    /* наші FPV-екіпажі: бліндаж під маскуванням біля старту */
+
     this.crew(m.start);
-    /* згоріла техніка в полях біля лісосмуг */
+
     const nw = Math.round((m.n && m.n < 3 ? 1 : 4) * this.war);
     for (let i = 0, tries = 0; i < nw && tries < 40; tries++) {
       const ui = this.cu[(r() * this.cu.length) | 0], v = (r() - 0.5) * 900, u = ui + (r() < 0.5 ? -1 : 1) * (14 + r() * 30);
@@ -375,29 +372,28 @@ class Donbas {
     const net = new THREE.Mesh(new THREE.PlaneGeometry(13, 10, 6, 4), new THREE.MeshLambertMaterial({ map: T.camo, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide, color: E.snow ? 0xe8ecee : 0xffffff }));
     net.rotation.x = -Math.PI / 2; net.position.y = 2.3; const p = net.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, -Math.abs(p.getX(i)) * 0.12 + Math.random() * 0.25); net.geometry.computeVertexNormals(); g.add(net);
     for (const [px, pz] of [[-6, -4.5], [6, -4.5], [-6, 4.5], [6, 4.5]]) { const s = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.3, 5), logs); s.position.set(px, 1.15, pz); g.add(s); }
-    /* щогла з антенами-«грибами» і ретранслятором */
+
     const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 7, 6), new THREE.MeshLambertMaterial({ color: 0x55595c })); mast.position.set(-3, 3.5, 3); g.add(mast);
     for (let i = 0; i < 3; i++) { const a = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.05, 0.5, 8), new THREE.MeshLambertMaterial({ color: 0x2a2c2e })); a.position.set(-3 + Math.cos(i * 2.1) * 0.35, 6.6 + i * 0.12, 3 + Math.sin(i * 2.1) * 0.35); g.add(a); }
     const panel = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.8, 0.6), new THREE.MeshLambertMaterial({ color: 0x3a3d40 })); panel.position.set(-2.9, 5.6, 3); g.add(panel);
-    /* ящики з дронами, генератор */
+
     for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.45, 0.6), new THREE.MeshLambertMaterial({ color: [0x4b5a33, 0x3d4a2c, 0x5a5a48][i] })); b.position.set(-1 + i * 1.1, 0.23, -3.2); b.rotation.y = i * 0.2; g.add(b); }
     const gen = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.6), new THREE.MeshLambertMaterial({ color: 0x8a2a1e })); gen.position.set(3, 0.35, 3.4); g.add(gen);
     g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     grp.add(g);
   }
-  /* зіткнення з сітками */
-  /* локальні координати сітки-тунелю: l — уздовж (0..L), d — вбік від осі */
+
   netLocal(s, p){ const dx = s.bx - s.ax, dz = s.bz - s.az, L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, qx = p.x - s.ax, qz = p.z - s.az; return [qx * ux + qz * uz, Math.abs(-qx * uz + qz * ux), L]; }
   canLocal(C, p){ const dx = p.x - C.x, dz = p.z - C.z, c = Math.cos(C.ry), s = Math.sin(C.ry); return [dx * c - dz * s, dx * s + dz * c]; }
-  /* зіткнення лише з «оболонкою» сітки: дах і боки; у тунель і під навіс можна залетіти */
+
   hitNet(p, rad){
     const t = rad + 0.35; this.lastNet = null;
     for (const s of (this.netSegs || [])) {
       const [l, d, L] = this.netLocal(s, p); if (l < -t || l > L + t || d > s.hw + t) continue;
       const gy = this.W.height(p.x, p.z), top = gy + s.h;
       if (p.y > top + t) continue;
-      if (d < s.hw + t && Math.abs(p.y - top) < t) return true;            // дах
-      if (Math.abs(d - s.hw) < t && p.y < top && p.y > gy + 0.6) return true; // бокова сітка
+      if (d < s.hw + t && Math.abs(p.y - top) < t) return true;
+      if (Math.abs(d - s.hw) < t && p.y < top && p.y > gy + 0.6) return true;
     }
     for (const C of (this.canopies || [])) {
       if (C.torn) continue;
@@ -414,14 +410,14 @@ class Donbas {
     }
     return false;
   }
-  /* дрон зараз під цілою сіткою-навісом? */
+
   canopyOver(p){
     for (const C of (this.canopies || [])) { if (C.torn) continue; const [lx, lz] = this.canLocal(C, p); if (Math.abs(lx) < C.hw + 0.3 && Math.abs(lz) < C.hd + 0.3 && p.y < this.W.height(C.x, C.z) + C.h - 0.2) return C; }
     return null;
   }
-  /* чи стоїть точка під навісом C */
+
   underCanopy(C, p){ const [lx, lz] = this.canLocal(C, p); return Math.abs(lx) < C.hw + 1 && Math.abs(lz) < C.hd + 1; }
-  /* влучання по сітці: 1-е — дірка й обвисання, 2-е (або all) — сітку зірвано */
+
   tearNet(C, all, need){
     need = need || 2; const was = C.torn; C.hits = all ? Math.max(need, C.hits || 0) : (C.hits || 0) + 1;
     if (C.hits >= need) C.torn = true;
@@ -435,14 +431,14 @@ class Donbas {
     }
     return C.hits;
   }
-  /* скид упав на сітку? */
+
   netBlock(p){
     this.lastNet = null;
     for (const s of (this.netSegs || [])) { const [l, d, L] = this.netLocal(s, p); if (l < 0 || l > L || d > s.hw) continue; const top = this.W.height(p.x, p.z) + s.h; if (p.y < top + 0.3 && p.y > top - 0.9) return true; }
     for (const C of (this.canopies || [])) { if (C.torn) continue; const [lx, lz] = this.canLocal(C, p); if (Math.abs(lx) > C.hw + 0.5 || Math.abs(lz) > C.hd + 0.5) continue; const top = this.W.height(C.x, C.z) + C.h; if (p.y < top + 0.3 && p.y > top - 0.9) { this.lastNet = C; return true; } }
     return false;
   }
-  /* сховки для рідкісного бонусу: під сітками й у розбитих хатах */
+
   hideSpots(){
     const out = [];
     for (const s of (this.netSegs || [])) { const k = 0.3 + Math.random() * 0.4, x = s.ax + (s.bx - s.ax) * k, z = s.az + (s.bz - s.az) * k; out.push({ x, z, y: this.W.height(x, z) + 1.6, where: 'під сіткою' }); }
@@ -452,7 +448,6 @@ class Donbas {
   }
 }
 
-/* ============ ворожі FPV-перехоплювачі ============ */
 class EnemyFPV {
   constructor(game){
     this.G = game; const m = game.m;
@@ -478,7 +473,7 @@ class EnemyFPV {
     }
     const led = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 6), new THREE.MeshBasicMaterial({ color: 0xff2a1a })); led.position.set(-0.17, 0.03, 0); g.add(led);
     g.scale.setScalar(1.8);
-    /* помітний маркер для гравця */
+
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: EnemyFPV.ringTex(), color: 0xff3b30, depthTest: false, sizeAttenuation: false, transparent: true }));
     sp.scale.set(0.045, 0.045, 1); sp.renderOrder = 20; g.add(sp);
     g.traverse(o => { if (o.isMesh) o.castShadow = true; });
@@ -504,7 +499,7 @@ class EnemyFPV {
       const p = e.mesh.position;
       e.life -= dt;
       if (e.life <= 0 || !D.alive || G.over) { e.dead = true; G.fx.small(p.clone(), 1); continue; }
-      /* наведення з упередженням, обмежена швидкість повороту */
+
       const tgt = D.pos.clone().addScaledVector(D.vel, clamp(p.distanceTo(D.pos) / 30, 0, 1.2));
       const want = tgt.sub(p).normalize().multiplyScalar(29 * (G.k ? G.k.speed : 1));
       const turn = 1 - Math.exp(-dt * 1.6);
@@ -524,7 +519,6 @@ class EnemyFPV {
   dispose(){ for (const e of this.list) this.G.scene.remove(e.mesh); this.list = []; }
 }
 
-/* ============ наші FPV: пролітають у бік ворога (атмосфера) ============ */
 class FriendlyFPV {
   constructor(game){
     this.G = game; const m = game.m; this.on = !!m.n && m.n >= 3 && m.mode !== 'rings' && !m.train; this.next = 12 + Math.random() * 10; this.list = [];
@@ -555,11 +549,9 @@ class FriendlyFPV {
   dispose(){ for (const f of this.list) this.G.scene.remove(f.mesh); this.list = []; }
 }
 
-
-/* ============ ворожі розвідники й баражуючі боєприпаси: «Орлан-10», «Зала», «Ланцет» ============ */
 function reconMesh(kind){
   if (window.Props && window.Props.has(kind)) {
-    /* готова модель з Sketchfab + помітний маркер */
+
     const g = window.Props.make(kind); g.scale.setScalar(kind === 'lancet' ? 1.5 : kind === 'zala' ? 2.6 : 1.4);
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: EnemyFPV.ringTex(), color: kind === 'lancet' ? 0xff3b30 : 0xffa020, depthTest: false, sizeAttenuation: false, transparent: true }));
     sp.scale.set(0.04, 0.04, 1); sp.renderOrder = 20; g.add(sp); return g;
@@ -569,10 +561,10 @@ function reconMesh(kind){
   const disc = (r, x) => { const d = add(new THREE.CircleGeometry(r, 16), new THREE.MeshBasicMaterial({ color: 0x555555, transparent: true, opacity: 0.3, side: THREE.DoubleSide }), x, 0, 0, 0, Math.PI / 2, 0); return d; };
   if (kind === 'orlan') {
     add(new THREE.CapsuleGeometry(0.13, 1.3, 4, 10), grey, 0, 0, 0, 0, 0, Math.PI / 2);
-    add(new THREE.BoxGeometry(0.32, 0.03, 3.1), grey, 0.15, 0.14, 0);              // високоплан
+    add(new THREE.BoxGeometry(0.32, 0.03, 3.1), grey, 0.15, 0.14, 0);
     add(new THREE.CylinderGeometry(0.025, 0.025, 1.1, 6), grey, -1.05, 0.02, 0, 0, 0, Math.PI / 2);
     add(new THREE.BoxGeometry(0.22, 0.02, 0.8), grey, -1.55, 0.03, 0); add(new THREE.BoxGeometry(0.22, 0.28, 0.02), grey, -1.55, 0.16, 0);
-    add(new THREE.SphereGeometry(0.09, 8, 6), dark, 0.3, -0.13, 0);                // гіростабілізована камера
+    add(new THREE.SphereGeometry(0.09, 8, 6), dark, 0.3, -0.13, 0);
     disc(0.32, 0.85);
   } else if (kind === 'zala') {
     const sh = new THREE.Shape(); sh.moveTo(0.55, 0); sh.lineTo(-0.35, 1.25); sh.lineTo(-0.55, 1.25); sh.lineTo(-0.4, 0); sh.lineTo(-0.55, -1.25); sh.lineTo(-0.35, -1.25); sh.lineTo(0.55, 0);
@@ -661,35 +653,32 @@ class Recon {
         }
       } else {
         this.place(e, dt);
-        /* помітив наш дрон — наводить FPV-перехоплювачі */
+
         if (D.alive && !G.over && Math.hypot(D.pos.x - p.x, D.pos.z - p.z) < 320) {
           e.spot += dt;
           if (e.spot > 7 && !e.told) { e.told = true; G.ui.message(RNAME[e.kind] + ' ВАС ПОМІТИВ — ЧЕКАЙ ВОРОЖИЙ FPV!', 2.2, 'bad'); if (G.efpv && G.efpv.on) G.efpv.next = Math.min(G.efpv.next, 3); }
         }
       }
-      /* таран нашим FPV */
+
       if (this.fpv && D.alive && !G.over && p.distanceTo(D.pos) < (e.kind === 'lancet' ? 4.2 : 4.8)) this.kill(e, true);
     }
     this.list = this.list.filter(e => { if (e.dead) G.scene.remove(e.mesh); return !e.dead; });
   }
 }
 
-/* ============ рідкісний бонус «Відьми на мітлах» ============
-   Схований під сіткою, під навісом або в розбитій хаті. Підібрав (пролетів крізь) → кнопка 🧹 → три відьми
-   пролітають над ворогом і скидають бомби на найближчі цілі. */
 function witchMesh(){
   const g = new THREE.Group(), M = (c, o) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.8 }, o || {}));
   const add = (geo, mat, x, y, z, rx, ry, rz) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx || 0, ry || 0, rz || 0); m.castShadow = true; g.add(m); return m; };
-  add(new THREE.CylinderGeometry(0.035, 0.04, 2.1, 6), M(0x6b4a2a), 0.1, 0, 0, 0, 0, Math.PI / 2);          // держак
-  add(new THREE.ConeGeometry(0.24, 0.7, 10, 1, true), M(0xd8b25a, { side: THREE.DoubleSide }), -1.15, 0, 0, 0, 0, Math.PI / 2); // мітла
+  add(new THREE.CylinderGeometry(0.035, 0.04, 2.1, 6), M(0x6b4a2a), 0.1, 0, 0, 0, 0, Math.PI / 2);
+  add(new THREE.ConeGeometry(0.24, 0.7, 10, 1, true), M(0xd8b25a, { side: THREE.DoubleSide }), -1.15, 0, 0, 0, 0, Math.PI / 2);
   add(new THREE.CylinderGeometry(0.07, 0.07, 0.08, 8), M(0x8a2a1a), -0.8, 0, 0, 0, 0, Math.PI / 2);
-  add(new THREE.ConeGeometry(0.34, 0.75, 10), M(0x2a1f3a), 0.05, 0.28, 0, 0, 0, 0.25);                     // сукня
-  add(new THREE.CylinderGeometry(0.13, 0.17, 0.42, 8), M(0x3a2a4a), 0.12, 0.72, 0);                         // тулуб
-  add(new THREE.SphereGeometry(0.14, 10, 8), M(0xf0c8a2), 0.16, 1.03, 0);                                   // голова
-  add(new THREE.BoxGeometry(0.1, 0.38, 0.26), M(0xf2d24a), 0.04, 0.9, 0, 0, 0, 0.2);                         // коса
-  add(new THREE.CylinderGeometry(0.34, 0.34, 0.025, 14), M(0x141414), 0.14, 1.12, 0, 0, 0, 0.18);          // криси капелюха
-  add(new THREE.ConeGeometry(0.17, 0.5, 10), M(0x141414), 0.1, 1.36, 0, 0, 0, 0.35);                        // капелюх
-  for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.42, 0.07, 0.07), M(0x3a2a4a), 0.36, 0.55, s * 0.12, 0, 0, -0.5); // руки
+  add(new THREE.ConeGeometry(0.34, 0.75, 10), M(0x2a1f3a), 0.05, 0.28, 0, 0, 0, 0.25);
+  add(new THREE.CylinderGeometry(0.13, 0.17, 0.42, 8), M(0x3a2a4a), 0.12, 0.72, 0);
+  add(new THREE.SphereGeometry(0.14, 10, 8), M(0xf0c8a2), 0.16, 1.03, 0);
+  add(new THREE.BoxGeometry(0.1, 0.38, 0.26), M(0xf2d24a), 0.04, 0.9, 0, 0, 0, 0.2);
+  add(new THREE.CylinderGeometry(0.34, 0.34, 0.025, 14), M(0x141414), 0.14, 1.12, 0, 0, 0, 0.18);
+  add(new THREE.ConeGeometry(0.17, 0.5, 10), M(0x141414), 0.1, 1.36, 0, 0, 0, 0.35);
+  for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.42, 0.07, 0.07), M(0x3a2a4a), 0.36, 0.55, s * 0.12, 0, 0, -0.5);
   const rib = []; [0x1f5fd6, 0xffd400].forEach((c, i) => { const r = add(new THREE.PlaneGeometry(0.7, 0.1), M(c, { side: THREE.DoubleSide }), -0.2, 0.86 - i * 0.1, 0, 0, 0, 0); rib.push(r); });
   g.userData.rib = rib; g.scale.setScalar(1.7);
   return g;

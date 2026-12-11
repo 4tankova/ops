@@ -1,4 +1,3 @@
-/* Зовнішній вигляд: процедурні текстури, дерева, хмари, сніг, налаштування рендера. Без зовнішніх файлів. */
 (function(){
 'use strict';
 const THREE = window.THREE;
@@ -13,14 +12,14 @@ function ctex(size, draw, rep, color){
   if (color !== false) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8; return t;
 }
-/* малювання з повтором через край (безшовна текстура) */
+
 function wrap(s, x, y, m, f){ for (const dx of [-s, 0, s]) for (const dy of [-s, 0, s]) { const X = x + dx, Y = y + dy; if (X > -m && X < s + m && Y > -m && Y < s + m) f(X, Y); } }
 function blob(g, s, x, y, r, col){ wrap(s, x, y, r, (X, Y) => { const gr = g.createRadialGradient(X, Y, 0, X, Y, r); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(X - r, Y - r, r * 2, r * 2); }); }
 
 const tex = {};
 function make(){
   if (tex.ground) return tex;
-  /* земля: сіра деталь (колір дають вершини), трава, плями, камінці */
+
   tex.ground = ctex(512, (g, s) => {
     g.fillStyle = '#d6d6d6'; g.fillRect(0, 0, s, s);
     for (let i = 0; i < 160; i++) { const v = 170 + R() * 85 | 0; blob(g, s, R() * s, R() * s, 12 + R() * 46, `rgba(${v},${v},${v},.45)`); }
@@ -32,7 +31,7 @@ function make(){
     }
     for (let i = 0; i < 1400; i++) { const v = 60 + R() * 60 | 0; g.fillStyle = `rgba(${v},${v},${v},.5)`; g.fillRect(R() * s, R() * s, 1 + R() * 2, 1 + R() * 2); }
   }, 1, false);
-  /* штукатурка */
+
   tex.plaster = ctex(256, (g, s) => {
     g.fillStyle = '#e9e5dc'; g.fillRect(0, 0, s, s);
     for (let i = 0; i < 70; i++) { const v = 200 + R() * 55 | 0; blob(g, s, R() * s, R() * s, 8 + R() * 30, `rgba(${v},${v - 6},${v - 14},.5)`); }
@@ -40,15 +39,15 @@ function make(){
     g.strokeStyle = 'rgba(90,80,70,.35)'; g.lineWidth = 1;
     for (let i = 0; i < 6; i++) { let x = R() * s, y = R() * s; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += (R() - 0.5) * 22; y += R() * 16; g.lineTo(x, y); } g.stroke(); }
   });
-  /* черепиця / шифер */
+
   tex.roof = ctex(256, (g, s) => {
     g.fillStyle = '#d8d8d8'; g.fillRect(0, 0, s, s);
     for (let y = 0; y < s; y += 16) { g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(0, y, s, 3); const off = (y / 16) % 2 ? 16 : 0; for (let x = off; x < s; x += 32) { g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(x, y, 2, 16); } }
     for (let i = 0; i < 2000; i++) { const v = 150 + R() * 105 | 0; g.fillStyle = `rgba(${v},${v},${v},.3)`; g.fillRect(R() * s, R() * s, 2, 1); }
   });
-  /* кора */
+
   tex.bark = ctex(128, (g, s) => { g.fillStyle = '#cfcfcf'; g.fillRect(0, 0, s, s); for (let i = 0; i < 260; i++) { const v = 90 + R() * 120 | 0; g.fillStyle = `rgba(${v},${v},${v},.5)`; g.fillRect(R() * s, R() * s, 1 + R() * 2, 8 + R() * 24); } });
-  /* камуфляж ворожої техніки */
+
   tex.camo = ctex(256, (g, s) => {
     g.fillStyle = '#5b6641'; g.fillRect(0, 0, s, s);
     const cols = ['rgba(64,71,46,.9)', 'rgba(112,116,82,.85)', 'rgba(72,62,44,.85)', 'rgba(88,98,62,.9)'];
@@ -56,29 +55,29 @@ function make(){
       wrap(s, x, y, 50, (X, Y) => { g.fillStyle = c; g.beginPath(); g.ellipse(X, Y, rx, ry, a, 0, 7); g.fill(); }); }
     for (let i = 0; i < 2500; i++) { const v = R() < 0.5 ? 0 : 255; g.fillStyle = `rgba(${v},${v},${v},.05)`; g.fillRect(R() * s, R() * s, 2, 2); }
   });
-  /* мішки з піском */
+
   tex.bags = ctex(256, (g, s) => {
     g.fillStyle = '#7e6c47'; g.fillRect(0, 0, s, s);
     for (let y = 0; y < s; y += 32) { const off = (y / 32) % 2 ? 32 : 0; for (let x = -32 + off; x < s; x += 64) { g.fillStyle = `rgb(${150 + R() * 30 | 0},${132 + R() * 25 | 0},${92 + R() * 20 | 0})`; g.beginPath(); g.roundRect ? g.roundRect(x + 2, y + 2, 60, 28, 12) : g.rect(x + 2, y + 2, 60, 28); g.fill(); g.strokeStyle = 'rgba(60,45,25,.5)'; g.lineWidth = 2; g.stroke(); } }
     for (let i = 0; i < 1500; i++) { g.fillStyle = 'rgba(40,30,15,.15)'; g.fillRect(R() * s, R() * s, 1, 1); }
   });
-  /* дошки (ящики) */
+
   tex.wood = ctex(128, (g, s) => { g.fillStyle = '#8a6a3c'; g.fillRect(0, 0, s, s); for (let y = 0; y < s; y += 32) { g.fillStyle = 'rgba(40,25,10,.5)'; g.fillRect(0, y, s, 2); } for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(50,30,10,${R() * 0.25})`; g.fillRect(R() * s, R() * s, 10 + R() * 30, 1); } g.strokeStyle = 'rgba(30,20,10,.6)'; g.lineWidth = 3; g.strokeRect(1, 1, s - 2, s - 2); });
-  /* літера Z */
+
   tex.z = ctex(128, (g, s) => { g.clearRect(0, 0, s, s); g.fillStyle = 'rgba(245,245,240,.92)'; g.font = 'bold 110px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Z', s / 2, s / 2 + 6); });
-  /* опік від вибуху */
+
   tex.scorch = ctex(128, (g, s) => { g.clearRect(0, 0, s, s); const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(15,12,10,.95)'); gr.addColorStop(0.5, 'rgba(25,20,15,.7)'); gr.addColorStop(1, 'rgba(30,25,20,0)'); g.fillStyle = gr; g.fillRect(0, 0, s, s); for (let i = 0; i < 40; i++) { const a = R() * 6.28, r = 30 + R() * 34; g.fillStyle = 'rgba(20,15,10,.5)'; g.beginPath(); g.arc(64 + Math.cos(a) * r, 64 + Math.sin(a) * r, 2 + R() * 5, 0, 7); g.fill(); } });
-  /* хмара */
+
   tex.cloud = ctex(256, (g, s) => {
     g.clearRect(0, 0, s, s);
     for (let i = 0; i < 26; i++) { const x = s / 2 + (R() - 0.5) * s * 0.55, y = s / 2 + (R() - 0.5) * s * 0.22, r = 30 + R() * 55; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
     const d = g.getImageData(0, 0, s, s); for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const i = (y * s + x) * 4, sh = clamp((y / s - 0.35) * 1.4, 0, 0.45); d.data[i] = d.data[i + 1] = 255 * (1 - sh); d.data[i + 2] = 255 * (1 - sh * 0.8); } g.putImageData(d, 0, 0);
   });
   tex.cloud.wrapS = tex.cloud.wrapT = THREE.ClampToEdgeWrapping;
-  /* сніжинка */
+
   tex.flake = ctex(32, (g) => { const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); });
   tex.flake.wrapS = tex.flake.wrapT = THREE.ClampToEdgeWrapping;
-  /* кущ трави (з прозорістю) */
+
   tex.grass = ctex(128, (g, s) => {
     g.clearRect(0, 0, s, s); g.fillStyle = 'rgba(190,190,190,0.04)'; g.fillRect(0, 0, s, s); g.lineCap = 'round';
     for (let i = 0; i < 70; i++) {
@@ -88,18 +87,17 @@ function make(){
     }
   });
   tex.grass.wrapS = tex.grass.wrapT = THREE.ClampToEdgeWrapping;
-  /* брижі на воді */
+
   tex.water = ctex(256, (g, s) => {
     g.fillStyle = '#c8d4d8'; g.fillRect(0, 0, s, s);
     for (let i = 0; i < 500; i++) { const x = R() * s, y = R() * s, w = 6 + R() * 26, v = R() < 0.5 ? 255 : 140; g.strokeStyle = `rgba(${v},${v},${v},${0.15 + R() * 0.3})`; g.lineWidth = 1 + R() * 2;
       wrap(s, x, y, 30, (X, Y) => { g.beginPath(); g.moveTo(X, Y); g.quadraticCurveTo(X + w / 2, Y - 2, X + w, Y); g.stroke(); }); }
   }, 1);
-  /* метал (рейки, корпуси) */
+
   tex.rust = ctex(128, (g, s) => { g.fillStyle = '#8a8a86'; g.fillRect(0, 0, s, s); for (let i = 0; i < 90; i++) blob(g, s, R() * s, R() * s, 4 + R() * 14, `rgba(${110 + R() * 40 | 0},${70 + R() * 20 | 0},${40},.45)`); for (let i = 0; i < 800; i++) { g.fillStyle = `rgba(30,30,30,${R() * 0.2})`; g.fillRect(R() * s, R() * s, 1, 1); } });
   return tex;
 }
 
-/* ---------- геометрія дерев (з градієнтом кольору знизу догори) ---------- */
 function merge(geos){
   const parts = geos.map(g => g.index ? g.toNonIndexed() : g);
   let n = 0; parts.forEach(p => n += p.attributes.position.count);
@@ -139,7 +137,6 @@ function leafGeo(){
 }
 function trunkGeo(){ const g = new THREE.CylinderGeometry(0.18, 0.32, 3.2, 6); g.translate(0, 1.6, 0); return g; }
 
-/* ---------- рендер ---------- */
 function setupRenderer(r, quality){
   r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.08;
   r.shadowMap.enabled = quality === 'high'; r.shadowMap.type = THREE.PCFSoftShadowMap;

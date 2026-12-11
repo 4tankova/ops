@@ -22,7 +22,6 @@ button{font:inherit;cursor:pointer;border:0;color:inherit}
 .btn.small{padding:8px 12px;font-size:.8rem;border-radius:10px}
 .screen{position:fixed;inset:0;overflow:auto;z-index:10}
 
-/* ---------- меню ---------- */
 #menu{background:linear-gradient(180deg,rgba(8,12,6,.55),rgba(8,12,6,.92) 70%),url(img/pz-0.webp) center/cover no-repeat;display:flex;flex-direction:column}
 .bar{display:flex;align-items:center;gap:8px;padding:max(12px,env(safe-area-inset-top)) 16px 8px;max-width:1100px;width:100%;margin:0 auto}
 .chip{display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.15);border-radius:999px;padding:7px 12px 7px 8px;font-weight:700;font-size:.85rem;backdrop-filter:blur(6px)}
@@ -38,6 +37,12 @@ button{font:inherit;cursor:pointer;border:0;color:inherit}
 .logo{font-weight:900;font-size:clamp(56px,14vw,120px);line-height:.85;letter-spacing:.02em;background:linear-gradient(180deg,#fff,var(--sand) 50%,var(--khaki));-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 6px 20px rgba(0,0,0,.6))}
 .logo-sub{font-weight:800;letter-spacing:.45em;color:var(--accent);font-size:clamp(14px,3.6vw,22px);margin-right:-.45em}
 .tag{color:var(--muted);font-size:.9rem;margin-top:2px}
+.daily{position:relative;display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:auto auto;column-gap:14px;align-items:center;text-align:left;width:min(900px,100%);margin-top:14px;padding:12px 18px;border-radius:16px;border:1px solid rgba(255,200,61,.55);background:linear-gradient(100deg,rgba(255,200,61,.16),rgba(0,0,0,.5) 45%,rgba(255,122,42,.14));color:var(--ink);overflow:hidden;cursor:pointer;animation:cardUp .7s cubic-bezier(.2,.8,.2,1) 1.35s both}
+.daily::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.14) 50%,transparent 70%);transform:translateX(-100%);animation:shine 3.5s 2s infinite}@keyframes shine{60%,100%{transform:translateX(100%)}}
+.daily .dl{grid-row:1/3;font-weight:900;font-size:.78rem;letter-spacing:.12em;color:var(--accent);writing-mode:horizontal-tb}.daily b{font-size:1.02rem}.daily small{grid-column:2;color:var(--muted);font-weight:700}.daily .dgo{grid-row:1/3;grid-column:3;font-weight:900;color:var(--accent)}
+.daily.done{border-color:rgba(134,224,90,.5);background:linear-gradient(100deg,rgba(134,224,90,.12),rgba(0,0,0,.5) 45%)}.daily.done .dgo{color:var(--good)}
+@media (max-width:640px){.daily{grid-template-columns:1fr auto}.daily .dl{grid-row:auto;grid-column:1/3}.daily b,.daily small{grid-column:1}.daily .dgo{grid-row:2/4;grid-column:2}}
+@media (max-height:500px){.daily{margin-top:8px;padding:6px 14px}.logo-sub,.tag{display:none}.modes .mode{min-height:78px}.modes .mode small{display:none}}
 .modes{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;width:min(900px,100%);margin-top:22px}
 .mode{position:relative;text-align:left;border-radius:20px;padding:18px;min-height:150px;overflow:hidden;background:linear-gradient(160deg,rgba(61,74,43,.9),rgba(15,22,11,.95));border:1px solid rgba(201,178,124,.35);display:flex;flex-direction:column;gap:6px;box-shadow:0 14px 40px rgba(0,0,0,.45)}
 .mode b{font-size:1.5rem;font-weight:900;letter-spacing:.06em}
@@ -48,7 +53,6 @@ button{font:inherit;cursor:pointer;border:0;color:inherit}
 .mode .soon{z-index:2;position:absolute;top:12px;right:12px;background:var(--accent);color:#2a1a00;font-weight:900;font-size:.7rem;padding:4px 8px;border-radius:6px;letter-spacing:.08em}
 .foot{text-align:center;color:var(--muted);font-size:.75rem;padding:0 16px max(14px,env(safe-area-inset-bottom))}
 
-/* ---------- місії ---------- */
 #missions{background:radial-gradient(ellipse at top,#1d2715,#0b1008 70%)}
 .wrap{max-width:1000px;margin:0 auto;padding:0 16px 30px}
 h2.title{font-weight:900;letter-spacing:.08em;text-transform:uppercase;margin:6px 0 14px;font-size:1.4rem}
@@ -63,7 +67,6 @@ h2.title{font-weight:900;letter-spacing:.08em;text-transform:uppercase;margin:6p
 .mcard.locked{opacity:.45}
 .mcard .env{display:inline-block;font-size:.7rem;font-weight:800;letter-spacing:.08em;padding:3px 7px;border-radius:6px;background:rgba(255,255,255,.1);margin-right:6px}
 
-/* ---------- брифінг ---------- */
 #brief{background:radial-gradient(ellipse at 30% 40%,#26321b,#0b1008 70%);display:flex;align-items:center;justify-content:center;padding:16px}
 .bwrap{display:flex;gap:18px;align-items:center;max-width:900px;width:100%}
 .bwrap img{width:min(36vw,300px);flex:none;filter:drop-shadow(0 10px 30px rgba(0,0,0,.6))}
@@ -79,7 +82,6 @@ h2.title{font-weight:900;letter-spacing:.08em;text-transform:uppercase;margin:6p
 .ctrl b{color:var(--ink)}
 .row{display:flex;gap:10px;flex-wrap:wrap}
 
-/* ---------- OSD ---------- */
 #hud{position:fixed;inset:0;z-index:5;pointer-events:none;font-family:var(--osd);color:#fff;text-shadow:0 0 2px #000,0 0 3px #000,1px 1px 0 #000;font-weight:700}
 #hud .fx{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.08) 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55) 100%)}
 #noise{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;opacity:0;mix-blend-mode:screen}
@@ -111,7 +113,6 @@ h2.title{font-weight:900;letter-spacing:.08em;text-transform:uppercase;margin:6p
 #wind b{display:block;font-size:22px;transition:transform .2s}
 #thermal{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);font-size:13px;letter-spacing:.2em}
 
-/* керування */
 #ctl{position:fixed;inset:0;z-index:6;pointer-events:none}
 #stickZone{position:absolute;left:0;top:0;bottom:0;width:48%;pointer-events:auto}
 #stick{position:absolute;width:130px;height:130px;margin:-65px 0 0 -65px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(0,0,0,.18);display:none}
@@ -126,35 +127,12 @@ h2.title{font-weight:900;letter-spacing:.08em;text-transform:uppercase;margin:6p
 body.kbd #stickZone,body.kbd .cbtns,body.kbd #stickHint{display:none}
 #kbdHint{position:fixed;z-index:6;left:50%;bottom:12px;transform:translateX(-50%);font-family:var(--osd);font-size:12px;color:rgba(255,255,255,.7);text-shadow:0 0 3px #000;pointer-events:none;white-space:nowrap}
 
-/* втрата сигналу */
 #lost{position:fixed;inset:0;z-index:8;display:grid;place-items:center;background:#000}
 #lost canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;opacity:.85}
 #lost div{position:relative;text-align:center;font-family:var(--osd);font-weight:800;text-shadow:0 0 6px #000}
 #lost b{display:block;font-size:clamp(26px,6vw,52px);letter-spacing:.08em;animation:blink .6s steps(2) infinite}
 @keyframes blink{50%{opacity:.35}}
 
-/* Рубіж */
-canvas#c2{position:fixed;inset:0;width:100vw;height:100vh;display:block;touch-action:none}
-#dhud{position:fixed;inset:0;z-index:5;pointer-events:none}
-.dtop{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:max(8px,env(safe-area-inset-top)) max(64px,calc(env(safe-area-inset-right) + 64px)) 8px max(10px,env(safe-area-inset-left));background:linear-gradient(rgba(0,0,0,.55),transparent);pointer-events:none}
-.dtop>*{pointer-events:auto}
-.dchip{background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:6px 11px;font-weight:800;font-size:.9rem;white-space:nowrap}
-.dchip b{font-variant-numeric:tabular-nums}
-#dmsg{position:absolute;left:50%;top:22%;transform:translateX(-50%);font-weight:900;font-size:clamp(18px,3.4vw,30px);text-align:center;text-shadow:0 2px 8px #000,0 0 2px #000;transition:opacity .3s;opacity:0;white-space:nowrap}
-#dflash{position:absolute;inset:0;box-shadow:inset 0 0 120px 40px rgba(255,30,20,.8);opacity:0;transition:opacity .15s}
-#dpanel{position:absolute;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(760px,calc(100% - 20px));max-height:52vh;overflow:auto;background:linear-gradient(170deg,rgba(36,48,25,.96),rgba(14,20,9,.97));border:1px solid rgba(201,178,124,.4);border-radius:18px;padding:12px;pointer-events:auto;box-shadow:0 18px 50px rgba(0,0,0,.6)}
-.dph{display:flex;align-items:center;gap:8px;margin-bottom:8px}.dph b{font-size:1.05rem}
-.dx{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.1)}
-.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
-.dtw{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px;border-radius:12px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14)}
-.dtw .ic{font-size:1.5rem}.dtw b{font-size:.92rem}.dtw .c{color:var(--accent);font-weight:800;font-size:.85rem}.dtw small{color:var(--muted);font-size:.72rem;line-height:1.3}
-.dtw.poor{opacity:.5}.dtw.lock{opacity:.35}
-.dstats{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.dstats span{background:rgba(0,0,0,.3);border-radius:8px;padding:5px 9px;font-size:.82rem;font-weight:700}
-.drow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.btn.poor{opacity:.5}
-@media (max-width:640px){.dchip{font-size:.78rem;padding:5px 8px}.dtime{display:none}.dgrid{grid-template-columns:repeat(2,1fr)}.dtw small{display:none}}
-@media (max-height:500px){#dpanel{padding:8px;max-height:62vh}.dgrid{grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px}.dtw{padding:7px}.dtw .ic{font-size:1.2rem}.dtw small{display:none}.dph{margin-bottom:4px}#dmsg{font-size:16px;top:18%}.dchip{font-size:.78rem;padding:4px 8px}}
-
-/* нове: ЗРК, очки, кінокамера, ангар */
 #hud.rainy .fx::after{content:"";position:absolute;inset:0;background:
  radial-gradient(circle at 12% 22%,rgba(255,255,255,.18) 0 6px,transparent 9px),radial-gradient(circle at 78% 14%,rgba(255,255,255,.15) 0 9px,transparent 12px),
  radial-gradient(circle at 66% 71%,rgba(255,255,255,.14) 0 7px,transparent 10px),radial-gradient(circle at 29% 83%,rgba(255,255,255,.16) 0 5px,transparent 8px),
@@ -172,7 +150,6 @@ canvas#c2{position:fixed;inset:0;width:100vw;height:100vh;display:block;touch-ac
 .up .ui{font-size:1.6rem}.up .ut{flex:1}.up .ut b{display:block}.up .ut small{color:var(--muted);font-size:.78rem}
 .dots{display:flex;gap:4px;margin-top:4px}.dots i{width:16px;height:6px;border-radius:3px;background:rgba(255,255,255,.18)}.dots i.on{background:var(--accent)}
 
-/* модальні вікна */
 .modal{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.72);backdrop-filter:blur(6px);display:grid;place-items:center;padding:16px;overflow:auto}
 .sheet{width:min(520px,100%);max-height:calc(100vh - 32px);overflow:auto;background:linear-gradient(170deg,#243019,#111809);border:1px solid rgba(201,178,124,.35);border-radius:22px;padding:20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
 .sheet h2{margin:0;font-weight:900;letter-spacing:.06em;text-transform:uppercase}
@@ -206,7 +183,7 @@ input.in:focus{border-color:var(--accent)}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:30;background:#1b2412;border:1px solid var(--accent);padding:10px 18px;border-radius:999px;font-weight:700;opacity:0;transition:.3s;pointer-events:none}
 #toast.on{opacity:1}
 #rotate{position:fixed;z-index:9;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,.7);padding:14px 18px;border-radius:14px;text-align:center;font-weight:700;font-size:.9rem;pointer-events:none}
-/* блокування */
+
 #rnBlock{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at center,rgba(60,8,8,.97),rgba(5,8,10,.99));text-align:center}
 .rnBlockBox{max-width:420px;display:flex;flex-direction:column;gap:10px;align-items:center;padding:26px 22px;border-radius:24px;background:rgba(255,255,255,.06);border:1px solid rgba(255,90,70,.45)}
 .rnBlockIc{font-size:60px}.rnBlockBox h2{margin:0}.rnBlockBox p{margin:0;color:#e9d6d3}
@@ -231,8 +208,6 @@ input.in:focus{border-color:var(--accent)}
   .bl{bottom:12px;left:auto;right:240px}
 }
 
-
-/* розвідзнімки цілей у брифінгу */
 .units{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px;margin:6px 0 2px;scrollbar-width:thin}
 .unit{position:relative;flex:0 0 132px;border-radius:10px;overflow:hidden;background:radial-gradient(ellipse at 50% 80%,rgba(255,255,255,.1),rgba(0,0,0,.35));border:1px solid rgba(201,178,124,.3);animation:cardUp .5s cubic-bezier(.2,.8,.2,1) both}
 .unit img{display:block;width:100%;aspect-ratio:16/10;object-fit:contain;filter:drop-shadow(0 4px 6px rgba(0,0,0,.5))}
@@ -241,7 +216,7 @@ input.in:focus{border-color:var(--accent)}
 .unit::before{left:4px;top:4px;border-right:0;border-bottom:0}.unit::after{right:4px;top:4px;border-left:0;border-bottom:0}
 .unit:nth-child(2){animation-delay:.08s}.unit:nth-child(3){animation-delay:.16s}.unit:nth-child(4){animation-delay:.24s}.unit:nth-child(5){animation-delay:.32s}
 #missions{background:linear-gradient(180deg,rgba(11,16,8,.82),rgba(11,16,8,.95) 60%),url(img/hero.webp) center/cover no-repeat,radial-gradient(ellipse at top,#1d2715,#0b1008 70%)}
-/* ---------- анімації меню ---------- */
+
 #menu{background:none;isolation:isolate}
 #menu::before{content:"";position:fixed;inset:-4%;z-index:-2;background:url(img/pz-0.webp) center/cover no-repeat;animation:kenburns 38s ease-in-out infinite alternate;will-change:transform}
 #menu::after{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(8,12,6,.5),rgba(8,12,6,.9) 72%),radial-gradient(ellipse at 50% 120%,rgba(255,120,40,.18),transparent 60%);pointer-events:none}
@@ -273,8 +248,6 @@ input.in:focus{border-color:var(--accent)}
 @keyframes btnShine{0%{background-position:100% 0}100%{background-position:-100% 0}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
-
-/* ---------- преміальне живе тло ---------- */
 #bg3d{position:fixed;inset:0;width:100vw;height:100vh;z-index:1;opacity:0;transition:opacity 1.6s ease;pointer-events:none}
 body.live3d #bg3d{opacity:1}
 #grain{position:fixed;inset:-50%;z-index:30;pointer-events:none;opacity:0;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='.55'/></svg>");animation:grain 1.1s steps(6) infinite;transition:opacity .8s}
@@ -289,10 +262,9 @@ body.live3d #brief{background:radial-gradient(ellipse at 30% 40%,rgba(22,30,15,.
 .logo-sub{text-shadow:0 2px 14px rgba(0,0,0,.75)}
 .ic,.chip{backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 body.live3d .foot{text-shadow:0 1px 6px #000}
-/* кінорамка: тонкі смуги зверху/знизу в головному меню */
+
 body.live3d #menu .hero::before,body.live3d #menu .hero::after{content:none}
 
-/* ---------- налаштування графіки ---------- */
 .sheet.wide{width:min(600px,100%)}
 .stabs{display:flex;gap:6px;background:rgba(0,0,0,.3);padding:4px;border-radius:14px}
 .stab{flex:1;padding:9px 6px;border-radius:10px;font-weight:800;font-size:.85rem;color:var(--muted);background:none;border:0}
@@ -312,7 +284,6 @@ body.live3d #menu .hero::before,body.live3d #menu .hero::after{content:none}
 .muted.small{font-size:.75rem;margin:-4px 0 0}
 #fpsMeter{position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:40;font:700 12px/1 ui-monospace,Consolas,monospace;color:#9f9;background:rgba(0,0,0,.55);padding:4px 8px;border-radius:6px;pointer-events:none}
 
-/* ---------- адаптивність: телефони ---------- */
 #brief{align-items:flex-start}
 .bwrap{margin:auto}
 @media (max-width:560px){
@@ -334,10 +305,8 @@ body.live3d #menu .hero::before,body.live3d #menu .hero::after{content:none}
 </head>
 <body>
 <canvas id="c"></canvas>
-<canvas id="c2" hidden></canvas>
 <canvas id="bg3d"></canvas><div id="grain"></div><div id="fpsMeter" hidden></div>
 
-<!-- OSD -->
 <div id="hud" hidden>
   <div class="fx"></div>
   <canvas id="noise" width="160" height="90"></canvas>
@@ -366,23 +335,6 @@ body.live3d #menu .hero::before,body.live3d #menu .hero::after{content:none}
 <div id="rotate" hidden>📱↻ Поверніть телефон горизонтально — так краще видно</div>
 <div id="lost" hidden><canvas width="160" height="90"></canvas><div><b id="lostT">ВТРАТА СИГНАЛУ</b><span id="lostS"></span></div></div>
 
-<!-- Рубіж -->
-<div id="dhud" hidden>
-  <div class="dtop">
-    <span class="dchip" title="Гривні">💰 <b id="dMoney">0</b></span>
-    <span class="dchip" title="Життя позиції">❤️ <b id="dLives">0</b></span>
-    <span class="dchip" title="Хвиля">🌊 <b id="dWave">0</b></span>
-    <span class="dchip dtime">⏱ <b id="dTime">0:00</b></span>
-    <span class="grow"></span>
-    <button id="dNext" class="btn primary small">▶ Хвиля</button>
-    <button id="dSpeed" class="btn small">x1</button>
-  </div>
-  <div id="dmsg"></div>
-  <div id="dflash"></div>
-  <div id="dpanel" hidden></div>
-</div>
-
-<!-- Меню -->
 <section id="menu" class="screen">
   <canvas id="menuFx"></canvas>
   <div class="bar">
@@ -404,6 +356,7 @@ body.live3d #menu .hero::before,body.live3d #menu .hero::after{content:none}
       <button class="mode" id="modeHunt"><span class="soon">НОВЕ</span><b>ПОЛЮВАННЯ</b><small>Нескінченний режим · рейтинг очок</small><span class="stars" id="huntBest">Рекорд: 0</span><img src="img/pig-smug.webp" alt=""></button>
       <button class="mode" id="modeTrain"><span class="soon">НОВЕ</span><b>ТРЕНУВАННЯ</b><small>Полігон: кільця, вікна, кран, зависання, посадка · 20 вправ</small><span class="stars" id="trainStars">★ 0 / 60</span><img src="img/rino-point.webp" alt=""></button>
     </div>
+    <button class="daily" id="dailyBtn"><span class="dl">🎯 ЗАВДАННЯ ДНЯ</span><b id="dailyT">…</b><small id="dailyD"></small><span class="dgo">ЛЕТІТИ ›</span></button>
   </div>
   <div class="foot">4 ОВМБр за підтримки відділу ППП та ЦВС · Слава Україні!</div>
 </section>
@@ -503,7 +456,6 @@ body.live3d #menu .hero::before,body.live3d #menu .hero::after{content:none}
   <button class="btn primary" id="sClose">Готово</button>
 </div></div>
 
-
 <div class="modal" id="hangM" hidden><div class="sheet">
   <h2>🛠 Ангар</h2>
   <p class="muted">Бойові бали 🎖 дають за перемоги, нові зірки й очки в «Полюванні». Прокачка діє на всіх рівнях складності.</p>
@@ -523,14 +475,10 @@ body.live3d #menu .hero::before,body.live3d #menu .hero::after{content:none}
 <div id="updM" hidden><canvas id="updFx"></canvas><div class="updTxt"><div class="updLogo">РІНО · ОНОВЛЕННЯ</div><b id="updPct">0%</b><span id="updStage"></span><small id="updVer"></small></div></div>
 <audio id="music" src="audio/main.mp3" loop preload="none"></audio>
 
-<script>
-/* ↓↓↓ Адреса сервера гри (Apps Script, закінчується на /exec). Порожньо — гра працює без загального рейтингу. ↓↓↓ */
-window.FPV_STATS_URL = 'https://script.google.com/macros/s/AKfycbyFiz9SoOm0A29VWqFnrTEtNjTgWkUIOqNLlrO5_10w1e37cuGytR4xzEd6I0e7b6Hd/exec';
+<script>window.FPV_STATS_URL = 'https://script.google.com/macros/s/AKfycbyFiz9SoOm0A29VWqFnrTEtNjTgWkUIOqNLlrO5_10w1e37cuGytR4xzEd6I0e7b6Hd/exec';
 </script>
-<script>
-/* Завантажувач із версіями: браузер бере свіжі файли щоразу, як змінюється version.json (більше не треба чистити кеш вручну). */
-(function(){
-  var V = '2026.12.11.1', A = '2026.12.11', N = '', F = '';
+<script>(function(){
+  var V = '2026.12.11.2', A = '2026.12.11', N = '', F = '';
   try {
     var q = new URLSearchParams(location.search).get('v') || ''; if (q.charAt(0) === 'f') F = q;
     if (location.protocol.indexOf('http') === 0) { var x = new XMLHttpRequest(); x.open('GET', 'version.json?t=' + Date.now(), false); x.send(); if (x.status === 200) { var j = JSON.parse(x.responseText); V = j.v || V; A = j.a || A; N = j.notes || ''; } }
@@ -544,9 +492,7 @@ window.FPV_STATS_URL = 'https://script.google.com/macros/s/AKfycbyFiz9SoOm0A29VW
 })();
 </script>
 
-<script>
-/* живий фон меню: дим, спалахи на обрії, дрони з вогниками, трасери */
-(function(){
+<script>(function(){
   const menu = document.getElementById('menu'), cv = document.getElementById('menuFx'); if (!cv) return;
   if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const g = cv.getContext('2d'); let W = 0, H = 0, dpr = 1, last = 0;
@@ -562,17 +508,17 @@ window.FPV_STATS_URL = 'https://script.google.com/macros/s/AKfycbyFiz9SoOm0A29VW
     if (menu.hidden || document.hidden) { last = now; return; }
     const dt = Math.min(0.05, (now - (last || now)) / 1000); last = now;
     g.clearRect(0, 0, W, H);
-    /* спалахи артилерії на обрії */
+
     nextF -= dt; if (nextF <= 0) { nextF = rnd(0.8, 3.2); flashes.push({ x: rnd(0.05, 0.95) * W, y: H * rnd(0.52, 0.62), t: 0, r: rnd(60, 160) }); }
     flashes = flashes.filter(f => (f.t += dt) < 1.4);
     for (const f of flashes) { const k = f.t < 0.12 ? f.t / 0.12 : Math.max(0, 1 - (f.t - 0.12) / 1.2); const gr = g.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r * (1 + f.t)); gr.addColorStop(0, `rgba(255,190,110,${0.55 * k})`); gr.addColorStop(0.4, `rgba(255,110,40,${0.22 * k})`); gr.addColorStop(1, 'rgba(255,80,20,0)'); g.fillStyle = gr; g.fillRect(f.x - f.r * 2.5, f.y - f.r * 2.5, f.r * 5, f.r * 5); }
-    /* дим */
+
     for (const p of smoke) { p.x += p.v * dt * 3; if (p.x > 1.2) p.x = -0.2; const x = p.x * W, y = p.y * H; const gr = g.createRadialGradient(x, y, 0, x, y, p.r); gr.addColorStop(0, `rgba(40,38,34,${p.a})`); gr.addColorStop(1, 'rgba(40,38,34,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, p.r, 0, 7); g.fill(); }
-    /* трасери */
+
     nextT -= dt; if (nextT <= 0) { nextT = rnd(2.5, 7); const x = rnd(0.1, 0.9) * W, n = 3 + (Math.random() * 4 | 0); for (let i = 0; i < n; i++) tracers.push({ x, y: H * 0.6, vx: rnd(-60, 60), vy: -rnd(260, 380), t: -i * 0.09 }); }
     tracers = tracers.filter(t => (t.t += dt) < 1.6);
     g.lineWidth = 2; for (const t of tracers) { if (t.t < 0) continue; const x = t.x + t.vx * t.t, y = t.y + t.vy * t.t + 60 * t.t * t.t; g.strokeStyle = `rgba(255,210,120,${0.85 * (1 - t.t / 1.6)})`; g.beginPath(); g.moveTo(x, y); g.lineTo(x - t.vx * 0.04, y - (t.vy + 120 * t.t) * 0.04); g.stroke(); }
-    /* дрони */
+
     nextD -= dt; if (nextD <= 0) { nextD = rnd(3, 7); drone(); }
     drones = drones.filter(d => d.x > -80 && d.x < W + 80);
     for (const d of drones) {
@@ -583,11 +529,11 @@ window.FPV_STATS_URL = 'https://script.google.com/macros/s/AKfycbyFiz9SoOm0A29VW
       if (Math.sin(d.t * 9) > 0.4) { g.fillStyle = 'rgba(255,60,40,0.95)'; g.beginPath(); g.arc(-Math.sign(d.v) * s, 0, 1.8, 0, 7); g.fill(); g.fillStyle = 'rgba(255,60,40,0.25)'; g.beginPath(); g.arc(-Math.sign(d.v) * s, 0, 6, 0, 7); g.fill(); }
       g.restore();
     }
-    /* пил і попіл */
+
     for (const p of dust) { p.y -= p.v * dt; p.x += Math.sin(now / 2000 + p.y * 9) * 0.0004; if (p.y < -0.02) { p.y = 1.02; p.x = Math.random(); } g.fillStyle = `rgba(255,${180 + p.s * 30 | 0},120,${p.a * (0.5 + 0.5 * Math.sin(now / 400 + p.x * 40))})`; g.fillRect(p.x * W, p.y * H, p.s, p.s); }
   }
   requestAnimationFrame(frame);
-  /* каскад карток місій */
+
   const ml = document.getElementById('mlist');
   if (ml) new MutationObserver(() => { [...ml.children].forEach((c, i) => c.style.animationDelay = Math.min(i * 0.035, 0.9) + 's'); }).observe(ml, { childList: true });
 })();

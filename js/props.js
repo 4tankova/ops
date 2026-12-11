@@ -1,7 +1,6 @@
 (function(){
 'use strict';
-/* РІНО: готові моделі оточення (js/props_models.js) — дерева, будинки, цивільні авто, декор, ворожі дрони.
-   Props.parts(name) → [{geometry, material}] (спільні, для InstancedMesh); Props.make(name) → THREE.Group */
+
 const THREE = window.THREE;
 const D = window.RINO_PROPS, CACHE = {}, TEXC = {};
 function texOf(id){
@@ -34,7 +33,7 @@ function parts(name){
     if (g.glass) { o.transparent = true; o.opacity = Math.min(0.75, g.op); o.color.multiplyScalar(0.35); }
     const mat = new THREE.MeshStandardMaterial(o); mat.userData.prop = name; mat.userData.leaf = !!g.leaf;
     if (g.alpha) mat.shadowSide = THREE.DoubleSide;
-    if (g.alpha && !g.leaf && /^(tree_|bush)/.test(name)) mat.color.multiplyScalar(1.7);  // темні хвойні текстури
+    if (g.alpha && !g.leaf && /^(tree_|bush)/.test(name)) mat.color.multiplyScalar(1.7);
     return { geometry: geo, material: mat };
   });
 }

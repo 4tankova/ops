@@ -1,5 +1,3 @@
-/* Акаунт гравця «РІНО: Операція» — власний сервер статистики (Google-таблиця + Apps Script, див. server/Code.gs),
-   окремий від «Пригод носоріжок». Без адреси сервера гра працює повністю, лише без загального рейтингу. */
 (function(){
 'use strict';
 const URL_ = (window.FPV_STATS_URL || '').trim();
@@ -55,7 +53,6 @@ async function flush(){
   try { const r = await post({ batch: q }); if (r && r.ok) jset(QKEY, jget(QKEY, []).slice(q.length)); } catch (e) {}
 }
 
-/* ---------- блокування (той самий екран, що й у першій грі) ---------- */
 let blockEl = null, blockInfo = null, blockTimer = 0;
 function checkBlock(r){
   if (!r) return;
@@ -92,7 +89,6 @@ function showBlock(bl){
 }
 function hideBlock(){ blockInfo = null; clearInterval(blockTimer); try { localStorage.removeItem(BKEY); } catch (e) {} if (blockEl) blockEl.remove(); }
 
-/* ---------- публічне ---------- */
 let serverVer = 0;
 async function init(){
   me = jget(PKEY, null);
@@ -132,7 +128,7 @@ function result(o){
 function levelTop(level){ return get('a=level&l=' + level + '&id=' + encodeURIComponent(me.id)); }
 function board(){ return get('a=board'); }
 async function save(data){
-  if (serverVer < 3) return null;     // старий сервер записав би поверх збереження першої гри
+  if (serverVer < 3) return null;
   return post({ a: 'save', id: me.id, slot: GAME, data: JSON.stringify(data) }).catch(() => null);
 }
 async function load(){

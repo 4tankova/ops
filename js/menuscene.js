@@ -1,8 +1,6 @@
 (function(){
 'use strict';
-/* РІНО: живе кінематографічне тло меню — справжній рушій гри:
-   донбаський пейзаж у сутінках, ворожа колона на дорозі, догоряють уламки, «Орлан» кружляє,
-   наші FPV час від часу накривають колону. Камера повільно облітає сцену. */
+
 const THREE = window.THREE, V3 = THREE.Vector3;
 class MenuScene {
   constructor(canvas){ this.cv = canvas; this.on = false; this.ready = false; this.t = 0; this.loop = this.loop.bind(this); }
@@ -36,19 +34,19 @@ class MenuScene {
     this.world = new K.World(sc, m, E);
     this.clouds = G.clouds !== false ? window.Look.clouds(sc, E, new V3(0, 0, 0), 900) : null;
     this.fx = new K.Fx(sc); this.fx.world = this.world;
-    /* колона */
+
     const pts = this.road, segs = []; let total = 0;
     for (let i = 0; i < pts.length - 1; i++) { const L = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); segs.push({ a: pts[i], b: pts[i + 1], L, s0: total }); total += L; }
     this.segs = segs; this.total = total;
     this.convoy = ['tigr', 'tank', 'bmp', 'truck', 'mlrs', 'btr', 'truck'].map((t, i) => { const v = window.Vehicles.make(t); sc.add(v.g); return { g: v.g, s: 520 - i * 24 }; });
-    /* догоряють уламки біля дороги */
+
     [[-210, 30, 'tank'], [150, -45, 'bmp']].forEach(([x, z, t]) => {
       const v = window.Vehicles.make(t); v.g.position.set(x, this.world.height(x, z) - 0.15, z); v.g.rotation.set(0.05, Math.random() * 6, -0.08);
       v.g.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.multiplyScalar(0.25); } });
       if (v.g.userData.turret) { v.g.userData.turret.position.x += 3; v.g.userData.turret.position.y -= 0.8; v.g.userData.turret.rotation.set(0.6, 1, 0.3); }
       sc.add(v.g); this.fx.burn(v.g.position.clone(), 1e9);
     });
-    /* «Орлан» у небі */
+
     if (window.Donbas && window.Donbas.reconMesh) { this.orlan = window.Donbas.reconMesh('orlan'); const spr = this.orlan.children[this.orlan.children.length - 1]; if (spr && spr.isSprite) spr.visible = false; sc.add(this.orlan); }
     this.cam = new THREE.PerspectiveCamera(42, 1, 0.5, 2500);
     this.nextHit = 6; this.ffpv = [];
@@ -83,14 +81,14 @@ class MenuScene {
     const dt = Math.min(0.05, (now - this.last) / 1000); if (dt < 1 / 40) return; this.last = now;
     if (document.hidden) return;
     this.t += dt; const W = this.world;
-    /* колона рухається */
+
     for (const v of this.convoy) {
       v.s += dt * 7.5; const [x, z, a] = this.at(v.s); const g = v.g;
       g.position.set(x, W.height(x, z), z); let d = a - g.rotation.y; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; g.rotation.y += Math.max(-dt * 0.8, Math.min(dt * 0.8, d)); if (this.t < 0.1) g.rotation.y = a;
       if (v.s > 1700) v.s -= 1100;
     }
     const lead = this.convoy[3].g.position;
-    /* камера: повільний обліт колони, легке погойдування */
+
     const ang = this.t * 0.035 + 0.6, R = 105 + Math.sin(this.t * 0.07) * 20, h = 44 + Math.sin(this.t * 0.11) * 10;
     const cp = new V3(lead.x + Math.cos(ang) * R, 0, lead.z + Math.sin(ang) * R); cp.y = Math.max(W.height(cp.x, cp.z) + 10, W.height(lead.x, lead.z) + h);
     this.cam.position.lerp(cp, this.t < 0.2 ? 1 : Math.min(1, dt * 1.5));
@@ -100,7 +98,7 @@ class MenuScene {
     this.sunS.position.copy(this.cam.position).add(new V3(...window.RinoKit.ENVS.dusk.sunDir).normalize().multiplyScalar(1300));
     if (this.sun.castShadow) { this.sun.target.position.copy(lead); this.sun.position.copy(lead).add(new V3(...window.RinoKit.ENVS.dusk.sunDir).normalize().multiplyScalar(250)); }
     if (this.orlan) { const a = this.t * 0.12, o = this.orlan; const p0 = o.position.clone(); o.position.set(lead.x + Math.cos(a) * 160, W.height(lead.x, lead.z) + 120, lead.z + Math.sin(a) * 160); o.lookAt(o.position.clone().multiplyScalar(2).sub(p0)); o.rotateY(-Math.PI / 2); o.rotateX(0.25); }
-    /* наш FPV накриває колону */
+
     this.nextHit -= dt;
     if (this.nextHit <= 0) {
       this.nextHit = 7 + Math.random() * 6;
@@ -119,11 +117,11 @@ class MenuScene {
     this.renderer.render(this.scene, this.cam);
   }
 }
-/* керування: показуємо, коли відкрито меню / місії / брифінг; знищуємо, коли починається гра */
+
 function init(){
   const cv = document.getElementById('bg3d'); if (!cv || !window.RinoKit) return;
   const ms = window.__menuScene = new MenuScene(cv);
-  const ids = ['missions', 'brief'];  // головне меню лишається з картинкою
+  const ids = ['missions', 'brief'];
   const check = () => {
     const vis = ids.some(id => { const e = document.getElementById(id); return e && !e.hidden; });
     const game = window.__game && window.__game.running;
