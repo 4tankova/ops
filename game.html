@@ -355,6 +355,7 @@ body.live3d #menu .hero::before,body.live3d #menu .hero::after{content:none}
 #fpsCtl .ffire{right:max(22px,env(safe-area-inset-right));bottom:120px;width:86px;height:86px;font-size:34px;border-color:#ff6a4a;background:rgba(255,80,40,.25)}
 #fpsCtl .ffire2{left:max(20px,env(safe-area-inset-left));top:38%;width:62px;height:62px;border-color:#ff6a4a;background:rgba(255,80,40,.2)}
 #fpsCtl .fads{right:max(124px,calc(env(safe-area-inset-right) + 102px));bottom:150px}#fpsCtl .frel{right:max(110px,calc(env(safe-area-inset-right) + 90px));bottom:62px}
+#fpsCtl .fdr{right:max(268px,calc(env(safe-area-inset-right) + 248px));bottom:118px;font-size:26px;border-color:var(--accent);background:rgba(255,200,61,.22)}
 #fpsCtl .few{right:max(200px,calc(env(safe-area-inset-right) + 180px));bottom:118px;border-color:#7fd0ff;background:rgba(60,140,220,.25)}
 #fpsCtl .fcr{right:max(22px,env(safe-area-inset-right));bottom:30px}#fpsCtl .fjump{right:max(30px,env(safe-area-inset-right));bottom:220px}#fpsCtl .fsw{right:max(190px,calc(env(safe-area-inset-right) + 170px));bottom:40px}
 </style>
@@ -537,7 +538,7 @@ body.live3d #menu .hero::before,body.live3d #menu .hero::after{content:none}
 <script>window.FPV_STATS_URL = 'https://script.google.com/macros/s/AKfycbyFiz9SoOm0A29VWqFnrTEtNjTgWkUIOqNLlrO5_10w1e37cuGytR4xzEd6I0e7b6Hd/exec';
 </script>
 <script>(function(){
-  var V = '2026.12.15.5', A = '2026.12.11', N = '', F = '';
+  var V = '2026.12.15.7', A = '2026.12.11', N = '', F = '';
   try {
     var q = new URLSearchParams(location.search).get('v') || ''; if (q.charAt(0) === 'f') F = q;
     if (location.protocol.indexOf('http') === 0) { var x = new XMLHttpRequest(); x.open('GET', 'version.json?t=' + Date.now(), false); x.send(); if (x.status === 200) { var j = JSON.parse(x.responseText); V = j.v || V; A = j.a || A; N = j.notes || ''; } }

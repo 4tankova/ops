@@ -246,41 +246,54 @@ GX.glb = (buf, onTex) => {
     clips[a.name] = new THREE.AnimationClip(a.name, -1, tracks); });
   return { root, objs, clips, meshes, find: nm => objs.find(o => o.name.startsWith(nm)) };
 };
-GX.akRig = cb => {
-  if (GX.akBuf) return cb(GX.akBuf);
-  (GX.akWait = GX.akWait || []).push(cb); if (GX.akWait.length > 1) return;
-  const done = () => { const s = window.AK_GLB_B64; if (!s) { GX.akWait = []; return; } const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); GX.akBuf = u.buffer; window.AK_GLB_B64 = null; GX.akWait.forEach(f => f(GX.akBuf)); GX.akWait = []; };
-  if (window.AK_GLB_B64) return done();
-  const sc = document.createElement('script'); sc.src = 'js/ak_model.js?v=' + (window.RINO_ASSETS || ''); sc.onload = done; sc.onerror = () => { GX.akWait = []; }; document.head.appendChild(sc);
+
+const RIGS = {
+  ak: { v: 'AK_GLB_B64', file: 'js/ak_model.js', cam: 'Camera_', gun: 'Gun_', SC: 0.025, rx: true, RS: [0.034, 0.62, 1.5], FS: [0.034, 0.78, 15.7], MZ: [0.034, -1.2, 19.5], ady: -0.0045, adz: -0.28, fov: [68, 46] },
+  sg: { v: 'SG_GLB_B64', file: 'js/sg_model.js', camPos: [10, 24, -5], gun: 'shotgun', SC: 0.01, RS: [0, 13.45, 28], FS: [0, 13.41, 75.5], MZ: [0, 10.3, 82.7], ady: -0.004, adz: -0.34, fov: [62, 44], shellT: 0.8,
+    seg: { allanims: { Shot: [0, 1.13], Shell: [1.13, 2.93], Rack: [2.93, 4.23], Idle: [4.23, 5.33], Draw: [5.33, 6] } } }
 };
-function akRigModel(buf){
-  const R = GX.glb(buf), w = new THREE.Group(), inner = R.root; inner.matrixAutoUpdate = false; w.add(inner);
-  const cam = R.find('Camera_'), gun = R.find('Gun_'), mixer = new THREE.AnimationMixer(inner), A = {};
-  for (const k in R.clips) A[k] = mixer.clipAction(R.clips[k]);
+GX.rigBuf = {};
+GX.loadRig = (k, cb) => {
+  const C = RIGS[k]; if (GX.rigBuf[k]) return cb(GX.rigBuf[k]);
+  const W = GX['w' + k] = GX['w' + k] || []; W.push(cb); if (W.length > 1) return;
+  const done = () => { const s = window[C.v]; if (!s) { GX['w' + k] = []; return; } const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); GX.rigBuf[k] = u.buffer; window[C.v] = null; GX['w' + k].forEach(f => f(GX.rigBuf[k])); GX['w' + k] = []; };
+  if (window[C.v]) return done();
+  const sc = document.createElement('script'); sc.src = C.file + '?v=' + (window.RINO_ASSETS || ''); sc.onload = done; sc.onerror = () => { GX['w' + k] = []; }; document.head.appendChild(sc);
+};
+function rigModel(k, buf){
+  const C = RIGS[k], R = GX.glb(buf), w = new THREE.Group(), inner = R.root; inner.matrixAutoUpdate = false; w.add(inner);
+  let cam = C.cam ? R.find(C.cam) : null; if (!cam) { cam = new THREE.Object3D(); cam.position.fromArray(C.camPos); cam.rotation.y = Math.PI; inner.add(cam); }
+  const gun = R.find(C.gun), mixer = new THREE.AnimationMixer(inner), A = {};
+  if (C.seg) { for (const cn in C.seg) { const clip = R.clips[cn]; if (!clip) continue; for (const nm in C.seg[cn]) { const [a, b] = C.seg[cn][nm]; A[nm] = mixer.clipAction(THREE.AnimationUtils.subclip(clip, nm, Math.round(a * 30), Math.round(b * 30), 30)); } } }
+  else for (const n in R.clips) A[n] = mixer.clipAction(R.clips[n]);
   A.Idle.play();
-  const SC = 0.025, base = new THREE.Matrix4().makeRotationX(Math.PI / 2).premultiply(new THREE.Matrix4().makeScale(SC, SC, SC)), tmp = new THREE.Matrix4(), M = new THREE.Matrix4();
-  const RS = new V3(0.034, 0.62, 1.5), FS = new V3(0.034, 0.78, 15.7), MZ = new V3(0.034, -1.2, 19.5), UP = new V3(0, 1, 0);
+  const SC = C.SC, base = new THREE.Matrix4().makeScale(SC, SC, SC); if (C.rx) base.multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
+  const tmp = new THREE.Matrix4(), M = new THREE.Matrix4();
+  const RS = new V3(...C.RS), FS = new V3(...C.FS), MZ = new V3(...C.MZ), UP = new V3(0, 1, 0);
   const q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), qa = new THREE.Quaternion(), ta = new V3(), sc1 = new V3(1, 1, 1), I = new THREE.Quaternion();
   const toW = (p, out) => out.copy(p).applyMatrix4(gun.matrixWorld).applyMatrix4(tmp.copy(w.matrixWorld).invert());
   const r = new V3(), f = new V3(), u = new V3(), d = new V3();
-  w.userData.rig = { R, mixer, A, cam, gun, cur: 'Idle', inner,
-    play(name, fade, once){ const a = A[name]; if (!a) return 0; for (const k in A) if (k !== name && A[k].isRunning()) A[k].fadeOut(fade || 0.1);
-      a.reset(); a.enabled = true; a.setEffectiveTimeScale(1); a.setEffectiveWeight(1); if (once) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; } else a.setLoop(THREE.LoopRepeat, Infinity); a.fadeIn(fade || 0.1).play(); this.cur = name; return a.getClip().duration; },
+  w.userData.rig = { R, mixer, A, cam, gun, cur: 'Idle', inner, fov: C.fov, shellT: C.shellT, walkTS: A.Walk ? 1 : 1.7,
+    play(name, fade, once, dur){ const a = A[name]; if (!a) return 0; for (const n in A) if (n !== name && A[n].isRunning()) A[n].fadeOut(fade || 0.1);
+      const len = a.getClip().duration, ts = dur ? len / dur : 1;
+      a.reset(); a.enabled = true; a.setEffectiveTimeScale(ts); a.setEffectiveWeight(1); if (once) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; } else a.setLoop(THREE.LoopRepeat, Infinity); a.fadeIn(fade || 0.1).play(); this.cur = name; return len / ts; },
     update(dt, moving, ads){
-      if (this.cur !== 'Idle' && this.cur !== 'Walk') { const a = A[this.cur]; if (a.time >= a.getClip().duration - 0.001 || !a.isRunning()) this.play(moving ? 'Walk' : 'Idle', 0.2); }
-      else if (moving && this.cur === 'Idle') this.play('Walk', 0.3); else if (!moving && this.cur === 'Walk') this.play('Idle', 0.3);
+      const W = A.Walk ? 'Walk' : 'Idle';
+      if (this.cur !== 'Idle' && this.cur !== 'Walk') { const a = A[this.cur]; if (a.time >= a.getClip().duration - 0.001 || !a.isRunning()) this.play(moving ? W : 'Idle', 0.2); }
+      else if (A.Walk) { if (moving && this.cur === 'Idle') this.play('Walk', 0.3); else if (!moving && this.cur === 'Walk') this.play('Idle', 0.3); }
+      else A.Idle.setEffectiveTimeScale(moving ? 1.8 : 1);
       mixer.update(dt); inner.matrix.identity(); w.updateMatrixWorld(true);
       tmp.copy(inner.matrixWorld).invert().multiply(cam.matrixWorld); M.copy(tmp).invert().premultiply(base); inner.matrix.copy(M); w.updateMatrixWorld(true);
       if (ads > 0.001) {
         toW(RS, r); toW(FS, f); d.subVectors(f, r).normalize(); q.setFromUnitVectors(d, new V3(0, 0, -1));
         u.copy(UP).transformDirection(gun.matrixWorld).transformDirection(tmp.copy(w.matrixWorld).invert()).applyQuaternion(q); q2.setFromAxisAngle(new V3(0, 0, 1), -Math.atan2(-u.x, u.y)); q.premultiply(q2);
-        ta.copy(r).applyQuaternion(q).negate().add(new V3(0, -0.0045, -0.28));
+        ta.copy(r).applyQuaternion(q).negate().add(new V3(0, C.ady, C.adz));
         qa.slerpQuaternions(I, q, ads); M.compose(ta.multiplyScalar(ads), qa, sc1); inner.matrix.premultiply(M); w.updateMatrixWorld(true);
       }
       toW(MZ, w.userData.muzzle);
     } };
   w.userData.muzzle = new V3(); w.userData.sight = 0; w.userData.forend = null; w.userData.mag = [];
-  w.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+  w.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; } });
   w.userData.rig.update(0, false, 0);
   return w;
 }
@@ -334,7 +347,7 @@ class Shooter {
     T = document.createElement('div'); T.id = 'fpsCtl'; document.body.appendChild(T);
     T.innerHTML = '<div class="fz fl"><div class="fb"><i></i></div></div><div class="fz fr"></div>'
       + '<button class="fbtn ffire" data-a="fire">🔥</button><button class="fbtn fads" data-a="ads">🎯</button><button class="fbtn frel" data-a="rel">⟳</button>'
-      + '<button class="fbtn fcr" data-a="cr">⇩</button><button class="fbtn fjump" data-a="jump">⤒</button><button class="fbtn fsw" data-a="sw">⇄</button><button class="fbtn ffire2" data-a="fire">🔥</button>' + (this.m && this.m.scene === 'road' ? '<button class="fbtn few" data-a="ew">📡</button>' : '');
+      + '<button class="fbtn fcr" data-a="cr">⇩</button><button class="fbtn fjump" data-a="jump">⤒</button><button class="fbtn fsw" data-a="sw">⇄</button><button class="fbtn ffire2" data-a="fire">🔥</button>' + (this.m && this.m.scene === 'road' ? '<button class="fbtn few" data-a="ew">📡</button><button class="fbtn fdr" data-a="dr">⟲</button>' : '');
     const L = T.querySelector('.fl'), base = L.querySelector('.fb'), knob = base.firstChild; let lid = null, ox = 0, oy = 0;
     L.addEventListener('pointerdown', e => { lid = e.pointerId; ox = e.clientX; oy = e.clientY; base.style.left = ox + 'px'; base.style.top = oy + 'px'; base.style.opacity = 1; L.setPointerCapture(lid); });
     L.addEventListener('pointermove', e => { if (e.pointerId !== lid) return; let dx = e.clientX - ox, dy = e.clientY - oy; const l = Math.hypot(dx, dy); if (l > 55) { dx *= 55 / l; dy *= 55 / l; } knob.style.transform = `translate(${dx}px,${dy}px)`; this.tmove = { x: dx / 55, y: dy / 55 }; });
@@ -348,7 +361,7 @@ class Shooter {
       b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); b.classList.add('on'); const a = b.dataset.a;
         if (a === 'fire') { this.trigger = true; lookStart(e); b.setPointerCapture(e.pointerId); }
         if (a === 'ads') { this.adsToggle = !this.adsToggle; b.classList.toggle('lock', this.adsToggle); }
-        if (a === 'rel') this.reload(); if (a === 'cr') this.crouch = !this.crouch; if (a === 'jump') this.jumpQ = true; if (a === 'sw') this.equip(this.wi ? 0 : 1); if (a === 'ew') this.jam(); });
+        if (a === 'rel') this.reload(); if (a === 'cr') this.crouch = !this.crouch; if (a === 'jump') this.jumpQ = true; if (a === 'sw') this.equip(this.wi ? 0 : 1); if (a === 'ew') this.jam(); if (a === 'dr') this.turnNearest(); });
       b.addEventListener('pointermove', e => { if (b.dataset.a === 'fire') lookMove(e); });
       const up = e => { b.classList.remove('on'); if (b.dataset.a === 'fire') { this.trigger = false; lookEnd(e); } }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
     });
@@ -402,8 +415,8 @@ class Shooter {
 
     this.weap = (m.weapons || ['ak']).map(k => ({ k, d: WEAP[k], ammo: m.ammo != null ? Math.min(WEAP[k].mag, m.ammo) : WEAP[k].mag, reserve: m.ammo != null ? Math.max(0, m.ammo - WEAP[k].mag) : Infinity, model: gunModel(k), busy: 0, cool: 0, pump: 0 }));
     this.vm = new THREE.Group(); this.vmScene.add(this.vm); this.weap.forEach(w => { w.model.visible = false; this.vm.add(w.model); });
-    const vmg = this.vm; if (this.weap.some(w => w.k === 'ak')) GX.akRig(buf => { if (this.vm !== vmg) return; let nm; try { nm = akRigModel(buf); } catch (e) { return; }
-      this.vmScene.environmentIntensity = 0.35; this.weap.forEach(w => { if (w.k !== 'ak' || w.model.userData.rig) return; const vis = w.model.visible; vmg.remove(w.model); w.model = nm; nm.visible = vis; vmg.add(nm); }); });
+    const vmg = this.vm; ['ak', 'sg'].forEach(k => { if (!this.weap.some(w => w.k === k)) return; GX.loadRig(k, buf => { if (this.vm !== vmg) return; let nm; try { nm = rigModel(k, buf); } catch (e) { console.error(e); return; }
+      this.vmScene.environmentIntensity = 0.35; this.weap.forEach(w => { if (w.k !== k || w.model.userData.rig) return; const vis = w.model.visible; vmg.remove(w.model); w.model = nm; nm.visible = vis; vmg.add(nm); }); }); });
     this.flashS = new THREE.Sprite(new THREE.SpriteMaterial({ map: CT.flash, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); this.flashS.visible = false; this.vmScene.add(this.flashS);
     this.mlight = new THREE.PointLight(0xffb060, 0, 12, 2); sc.add(this.mlight);
     if (m.night) { this.light = new THREE.SpotLight(0xfff2d8, 30, 60, 0.35, 0.5, 1.2); sc.add(this.light); sc.add(this.light.target); }
@@ -624,7 +637,7 @@ class Shooter {
   get W(){ return this.weap[this.wi]; }
   reload(){
     const w = this.W; if (!w || w.reloading || w.ammo >= w.d.mag || w.reserve <= 0) return;
-    w.reloading = true; w.rt = 0;
+    w.reloading = true; w.rt = 0; w.shellAnim = false; w.emptyRl = w.ammo === 0;
     if (!w.d.perShell) { this.snd.mag(true); w.busy = w.d.reload; const rg = w.model.userData.rig; if (rg) w.busy = rg.play(w.ammo > 0 ? 'Reload_Fast' : 'Reload_Complete', 0.12, true) * 0.97; }
   }
   fire(){
@@ -634,7 +647,7 @@ class Shooter {
     else if (w.reloading) return;
     if (w.ammo <= 0) { if (!this.dry) { this.snd.click(); this.dry = true; this.msg('ПЕРЕЗАРЯДЖАЙ (' + this.K('R', '⟳') + ')', 0.8, 'warn'); } return; }
     w.ammo--; this.shots++; w.cool = 60 / d.rpm; if (d.pump) w.pump = d.pump;
-    this.snd.shot(w.k); if (w.model.userData.rig) w.model.userData.rig.play('Shot', 0.03, true);
+    this.snd.shot(w.k); if (w.model.userData.rig) w.model.userData.rig.play('Shot', 0.03, true, d.pump ? 60 / d.rpm : 0);
     const ak = this.m.assistK || 0, spread = (1 - 0.5 * (this.focus || 0)) * (lerp(d.hip, d.ads, this.ads) * (this.moving ? 1.6 : 1) * (this.crouch ? 0.8 : 1) + this.recoilBloom) * (1 - 0.35 * ak);
     this.burst = this.t - (this.lastShotT || -9) < 0.16 ? (this.burst || 0) + 1 : 1; this.lastShotT = this.t;
     this.recoilBloom = Math.min(0.03, (this.recoilBloom || 0) + (d.auto ? 0.0035 : 0));
@@ -661,7 +674,7 @@ class Shooter {
     if (this.burst >= 7 && w.k === 'ak') this.coach('burst', 'Стріляй коротко, по 1–2 постріли. Довга черга задирає автомат угору.');
     this.recoil.p += d.recoil * (0.75 + Math.random() * 0.5) * (this.crouch ? 0.75 : 1) * lerp(1, 0.7, this.ads); this.recoil.y += (Math.random() - 0.5) * d.recoil * 0.6;
     this.kick = 1; this.flashT = 0.05; this.mlight.intensity = 8; this.mlight.position.copy(muzzleW);
-    if (w.k === 'sg') setTimeout(() => this.running && this.snd.pump(), 260);
+    if (w.k === 'sg') { const rgd = !!w.model.userData.rig; setTimeout(() => this.running && this.snd.pump(), rgd ? 400 : 260); setTimeout(() => this.running && this.ejectShell(this.muzzleWorld()), rgd ? 470 : 300); }
     else this.ejectShell(muzzleW);
     this.drawAmmo();
     if (w.ammo === 0) this.coach('reload', 'Магазин порожній — гра перезаряджає сама, але краще натискати ' + this.K('R', '⟳') + ' між мішенями, поки нікого немає.');
@@ -773,7 +786,9 @@ class Shooter {
     P.yaw -= this.look.x * sens; P.pitch -= this.look.y * sens * this.inv; this.look.x = 0; this.look.y = 0;
     if (lx || ly) { const s = 2.6 * lerp(1, 0.5, this.ads); P.yaw -= Math.sign(lx) * lx * lx * s * dt; P.pitch -= Math.sign(ly) * ly * ly * s * 0.7 * dt * this.inv; }
 
-    if ((gp || touch) && (this.ads > 0.5 || ak >= 1)) this.assist(dt, ak);
+    const tw = touch && this.wave;
+    if (this.turnTo) { let dy = this.turnTo.yaw - P.yaw; while (dy > Math.PI) dy -= 6.283; while (dy < -Math.PI) dy += 6.283; const k = Math.min(1, dt * 9); P.yaw += dy * k; P.pitch += (this.turnTo.pitch - P.pitch) * k; this.turnTo.t -= dt; if (this.turnTo.t <= 0 || (Math.abs(dy) < 0.02)) this.turnTo = null; }
+    else if ((gp || touch) && (this.ads > 0.5 || ak >= 1 || tw)) this.assist(dt, tw ? Math.max(ak, 0.6) + 0.6 : ak, tw);
     const rcv = Math.min(1, dt * 7); P.pitch += this.recoil.p * rcv * 1.8; P.yaw += this.recoil.y * rcv * 1.8; this.recoil.p *= 1 - rcv; this.recoil.y *= 1 - rcv;
     this.recoilBloom = Math.max(0, (this.recoilBloom || 0) - dt * 0.05);
     P.pitch = clamp(P.pitch, -1.45, 1.45);
@@ -804,12 +819,15 @@ class Shooter {
     w.busy = Math.max(0, w.busy - dt); w.cool = Math.max(0, w.cool - dt); w.pump = Math.max(0, w.pump - dt);
     if (w.reloading) {
       w.rt += dt;
-      if (d.perShell) { if (w.rt >= d.reload) { w.rt = 0; w.ammo++; if (isFinite(w.reserve)) w.reserve--; this.snd.shell(); this.drawAmmo(); if (w.ammo >= d.mag || w.reserve <= 0) { w.reloading = false; this.snd.pump(); w.pump = 0.3; } } }
+      const rg2 = w.model.userData.rig, sT = (rg2 && rg2.shellT) || d.reload;
+      if (d.perShell && rg2 && !w.shellAnim) { w.shellAnim = true; rg2.play('Shell', 0.08, true, sT); }
+      if (d.perShell) { if (w.rt >= sT) { w.rt = 0; w.shellAnim = false; w.ammo++; if (isFinite(w.reserve)) w.reserve--; this.snd.shell(); this.drawAmmo(); if (w.ammo >= d.mag || w.reserve <= 0) { w.reloading = false; this.snd.pump(); w.pump = 0.3; if (rg2) { if (w.emptyRl) { w.pump = 0.8; rg2.play('Rack', 0.1, true, 0.8); } else rg2.play('Idle', 0.2); } w.emptyRl = false; } } }
       else if (w.busy <= 0.6 && !w.magIn) { w.magIn = true; this.snd.mag(false); }
       if (!d.perShell && w.busy <= 0) { const need = d.mag - w.ammo, take = Math.min(need, w.reserve); w.ammo += take; if (isFinite(w.reserve)) w.reserve -= take; w.reloading = false; w.magIn = false; this.snd.bolt(); this.drawAmmo(); }
     }
     const firing = (this.trigger || gpFire) && !sprint;
     if (firing) { if (d.auto || !this.held) this.fire(); this.held = true; } else { this.held = false; this.dry = false; }
+    if (tw && !firing && m.dmode !== 2 && !this.over && !sprint && w.busy <= 0 && !w.reloading && w.ammo > 0) { const c = this.aimPick(new V3(0, 0, -1).applyQuaternion(this.cam.quaternion), w.k === 'sg' ? 0.06 : 0.03); if (c && c.D && c.p.distanceTo(this.cam.position) < (w.k === 'sg' ? 34 : 90)) this.fire(); }
 
     const eye = P.pos.clone(); eye.y += this.eyeH();
     const sp = Math.hypot(P.vel.x, P.vel.z); if (onG && sp > 0.5) this.bob += dt * sp * 1.9; const bobA = clamp(sp / 6, 0, 1) * lerp(1, 0.2, this.ads);
@@ -904,8 +922,9 @@ class Shooter {
     const fw = new V3(0, 0, -1).applyQuaternion(this.cam.quaternion), c = this.aimPick(fw, 0.04);
     return c ? 1 - 0.5 * ak * (1 - c.a / 0.04) : 1;
   }
-  assist(dt, ak){
-    const fw = new V3(0, 0, -1).applyQuaternion(this.cam.quaternion), c = this.aimPick(fw, 0.06 * (1 + (ak || 0)));
+  assist(dt, ak, wide){
+    const fw = new V3(0, 0, -1).applyQuaternion(this.cam.quaternion), c = this.aimPick(fw, wide ? 0.32 : 0.06 * (1 + (ak || 0)));
+    if (wide && c && !c.D) return;
     if (!c) return;
     const best = c.p.clone().sub(this.cam.position).normalize();
     const yaw = Math.atan2(-best.x, -best.z), pitch = Math.asin(clamp(best.y, -1, 1)), k = Math.min(1, dt * 2.2 * (0.5 + (ak || 0)));
@@ -940,6 +959,11 @@ class Shooter {
   pop(t){ const e = document.getElementById('fpsPop'); if (!e) return; e.textContent = t; e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); }
   hitMarker(kill){ const e = document.querySelector('#fpsHud .fx-hit'); if (!e) return; e.classList.remove('on', 'kill'); void e.offsetWidth; e.classList.add('on'); if (kill || this.killFlag) e.classList.add('kill'); this.killFlag = false; }
   K(pc, tc){ return touch ? tc : pc; }
+  turnNearest(){
+    let best = null, bd = 1e9; for (const D of this.drones) { if (!D.alive) continue; const dd = D.pos.distanceTo(this.p.pos); if (dd < bd) { bd = dd; best = D; } }
+    if (!best) { this.msg('Дронів поруч немає', 0.8, 'warn'); return; }
+    const v = best.pos.clone().sub(this.cam.position).normalize(); this.turnTo = { yaw: Math.atan2(-v.x, -v.z), pitch: Math.asin(clamp(v.y, -1, 1)), t: 0.6 };
+  }
   jam(){
     if (!this.wave || this.over || !this.ew) return;
     if (this.ew.cd > 0) { this.msg('РЕБ заряджається: ' + Math.ceil(this.ew.cd) + ' с', 0.9, 'warn'); return; }
@@ -952,7 +976,8 @@ class Shooter {
     const m = this.m; if (!m.coach || this.over) return;
     if (this.t > 1.2 && m.tip) this.coach('tip', touch ? m.tip.replace(/праву кнопку миші/g, 'кнопку 🎯').replace(/ \((C|Q|E|Пробіл)\)/g, '').replace(/ з Shift/g, '') : m.tip);
     if (this.t > 9 && !this.shots && !this.wave && !m.items) this.coach('idle', 'Наведи хрестик на мішень і натисни ' + this.K('ліву кнопку миші', '🔥') + '. Поспішати не треба — час ще є.');
-    if (this.wave) { let near = 1e9; for (const D of this.drones) if (D.alive) near = Math.min(near, D.pos.distanceTo(this.p.pos)); if (near < 120 && this.t > 4) this.coach('ew', 'У тебе є окопний РЕБ: натисни ' + this.K('E', '📡') + ' — дрони поруч втратять зв’язок на 6 секунд, частина впаде сама. Потім він перезаряджається.'); if (near < 90) this.coach('drone', 'Дрон близько! Червона стрілка біля краю екрана показує, звідки він летить. Повернись і стріляй, коли він ближче 30 метрів.'); }
+    if (this.wave) { let near = 1e9; for (const D of this.drones) if (D.alive) near = Math.min(near, D.pos.distanceTo(this.p.pos)); if (touch && near < 160) this.coach('tdr', m.dmode !== 2 ? 'На телефоні легше: наведи хрестик приблизно — приціл сам підтягнеться до дрона, а постріл буде автоматичним, щойно він підлетить. Кнопка ⟲ миттєво розверне до найближчого дрона.' : 'Кнопка ⟲ миттєво розверне тебе до найближчого дрона, а приціл трохи підтягується до цілі.');
+      if (near < 120 && this.t > 4) this.coach('ew', 'У тебе є окопний РЕБ: натисни ' + this.K('E', '📡') + ' — дрони поруч втратять зв’язок на 6 секунд, частина впаде сама. Потім він перезаряджається.'); if (near < 90) this.coach('drone', 'Дрон близько! Червона стрілка біля краю екрана показує, звідки він летить. Повернись і стріляй, коли він ближче 30 метрів.'); }
     if (m.items) { const pz = -this.p.pos.z; for (const it of m.items) { const dz = it.z - pz; if (dz > 0 && dz < 7) {
       if (it.t === 'wall') this.coach('c_wall', 'Паркан — розженися й стрибай (' + this.K('Пробіл', '⤒') + ').');
       else if (it.t === 'bar') this.coach('c_bar', 'Поперечина низько — присядь (' + this.K('C', '⇩') + ') і проходь під нею.');
@@ -1035,7 +1060,7 @@ class Shooter {
   }
   render(){
     if (this.post && this.gq > 0) {
-      this.vmCam.fov = this.W && this.W.model.userData.rig ? lerp(68, 46, this.ads) : lerp(54, 40, this.ads); this.vmCam.updateProjectionMatrix();
+      this.vmCam.fov = this.W && this.W.model.userData.rig ? lerp(this.W.model.userData.rig.fov[0], this.W.model.userData.rig.fov[1], this.ads) : lerp(54, 40, this.ads); this.vmCam.updateProjectionMatrix();
       if (this.sky) this.sky.position.copy(this.cam.position);
       const sd = this.sunD, sp = this.cam.position.clone().addScaledVector(sd, 500).project(this.cam);
       const fw = new V3(0, 0, -1).applyQuaternion(this.cam.quaternion), vis = sp.z < 1 ? clamp((fw.dot(sd) - 0.55) / 0.35, 0, 1) * clamp(1.4 - Math.max(Math.abs(sp.x), Math.abs(sp.y)), 0, 1) * (this.E.sun[1] < 1 || this.m.night ? 0 : 0.6) : 0;
@@ -1044,7 +1069,7 @@ class Shooter {
       return;
     }
     this.r.clear(); this.r.render(this.scene, this.cam);
-    this.r.clearDepth(); this.vmCam.fov = this.W && this.W.model.userData.rig ? lerp(68, 46, this.ads) : lerp(54, 40, this.ads); this.vmCam.updateProjectionMatrix(); this.r.render(this.vmScene, this.vmCam);
+    this.r.clearDepth(); this.vmCam.fov = this.W && this.W.model.userData.rig ? lerp(this.W.model.userData.rig.fov[0], this.W.model.userData.rig.fov[1], this.ads) : lerp(54, 40, this.ads); this.vmCam.updateProjectionMatrix(); this.r.render(this.vmScene, this.vmCam);
   }
 }
 function rayBox(o, d, b){
