@@ -559,6 +559,6 @@ window.makeHunt = seed => {
 };
 
 window.DIFFS = [{ k: 0, name: 'Легко', off: 30 }, { k: 1, name: 'Нормально', off: 0 }, { k: 2, name: 'Складно', off: 60 }];
-window.levelId = (m, diff) => m.daily ? 990 + diff : m.train ? 900 + m.n : (m.n >= 30 && !m.hunt) ? [700, 600, 800][diff] + m.n : 500 + window.DIFFS[diff].off + m.n;
+window.levelId = (m, diff) => m.drill ? [954, 970, 940][diff == null ? 2 : diff] + m.n : m.daily ? 990 + diff : m.train ? 900 + m.n : (m.n >= 30 && !m.hunt) ? [700, 600, 800][diff] + m.n : 500 + window.DIFFS[diff].off + m.n;
 
 })();
